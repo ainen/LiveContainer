@@ -95,6 +95,65 @@ enum GitReleaseImport {
         return .direct
     }
 
+    struct DirectAsset {
+        let repository: Repository
+        let url: URL
+        let tag: String?
+        var filename: String { url.lastPathComponent }
+
+        func asset(in release: Release) -> Asset? {
+            // Exact release metadata only; never apply another file's digest.
+            release.assets.first { $0.browser_download_url == url }
+        }
+
+        init?(_ address: String) {
+            guard let parts = URLComponents(string: address), let url = parts.url,
+                  parts.scheme?.lowercased() == "https",
+                  let host = parts.host?.lowercased(), let provider = Provider(rawValue: host),
+                  parts.user == nil, parts.password == nil, parts.port == nil,
+                  parts.fragment == nil, url.pathExtension.lowercased() == "ipa",
+                  parts.percentEncodedPath.hasPrefix("/") else { return nil }
+
+            let raw = parts.percentEncodedPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+            let path = raw.compactMap { $0.removingPercentEncoding }
+            guard path.count == raw.count, path.allSatisfy({
+                !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") && !$0.contains("\\")
+                    && !$0.contains("%") && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+            }) else { return nil }
+
+            let project: [String]
+            let tag: String?
+            switch provider {
+            case .github:
+                guard path.count == 6, path[2] == "releases" else { return nil }
+                project = Array(path.prefix(2))
+                if path[3] == "download" {
+                    tag = path[4]
+                } else if path[3...4].elementsEqual(["latest", "download"]) {
+                    tag = nil
+                } else {
+                    return nil
+                }
+            case .gitlab:
+                guard let marker = path.firstIndex(of: "-"), marker >= 2, path.count > marker + 3 else { return nil }
+                project = Array(path.prefix(marker))
+                switch path[marker + 1] {
+                case "releases" where path.count >= marker + 6 && path[(marker + 2)...(marker + 4)].elementsEqual(["permalink", "latest", "downloads"]):
+                    tag = nil
+                case "releases" where path.count >= marker + 5 && path[marker + 3] == "downloads":
+                    tag = path[marker + 2]
+                case "uploads", "package_files":
+                    tag = nil
+                default: return nil
+                }
+            }
+            guard let repository = try? Repository("https://\(host)/\(project.joined(separator: "/"))") else { return nil }
+            self.repository = repository
+            self.url = url
+            self.tag = tag
+        }
+    }
+
     struct Asset: Decodable, Hashable {
         let name: String
         let state: String

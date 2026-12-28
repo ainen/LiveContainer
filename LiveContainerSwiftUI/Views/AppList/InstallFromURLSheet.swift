@@ -4,6 +4,7 @@ import UIKit
 struct InstallFromURLSheet: View {
     enum Choice {
         case direct(String)
+        case directGit(GitReleaseImport.DirectAsset, addSource: Bool)
         case manifest(String)
         case gitSource(GitReleaseImport.Repository, GitReleaseImport.Release, GitReleaseImport.Asset, addSource: Bool)
     }
@@ -48,10 +49,23 @@ struct InstallFromURLSheet: View {
                         .submitLabel(.go)
                         .focused($addressFocused)
                         .disabled(lookup != nil)
-                        .onChange(of: address) { _ in errorMessage = nil }
+                        .onChange(of: address) { _ in
+                            errorMessage = nil
+                            addToSources = false
+                        }
                         .onSubmit(primaryAction)
                 } footer: {
                     Text("Paste a direct IPA link or a public repo URL from GitHub or GitLab.")
+                }
+                if let directAsset {
+                    Section {
+                        if GitReleaseImport.isSaved(directAsset.repository) {
+                            Label("Already in Sources", systemImage: "checkmark")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Toggle("Add to Sources", isOn: $addToSources)
+                        }
+                    }
                 }
             }
             if lookup != nil {
@@ -81,6 +95,10 @@ struct InstallFromURLSheet: View {
     }
 
     private var trimmedAddress: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var directAsset: GitReleaseImport.DirectAsset? {
+        GitReleaseImport.DirectAsset(trimmedAddress)
+    }
 
     private var primaryTitle: String {
         if gitSource == nil, case .repository = GitReleaseImport.installTarget(for: trimmedAddress) {
@@ -155,7 +173,12 @@ struct InstallFromURLSheet: View {
         errorMessage = nil
         switch GitReleaseImport.installTarget(for: input) {
         case .direct:
-            onInstall(.direct(input))
+            if let directAsset {
+                onInstall(.directGit(directAsset,
+                                     addSource: addToSources || GitReleaseImport.isSaved(directAsset.repository)))
+            } else {
+                onInstall(.direct(input))
+            }
         case .manifest:
             onInstall(.manifest(input))
         case .repository(let repository):

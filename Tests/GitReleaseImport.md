@@ -59,3 +59,10 @@ On an iPhone:
    Confirm saved status refreshes immediately; don't include tokens in logs.
 5. Recheck a regular AltStore JSON source, a direct IPA, and an existing
    `itms-services` install flow. Use a disposable test app for install checks.
+
+### Direct download and manual-install regression
+
+- On Apps → Install from URL, paste a tagged GitHub release IPA or a GitLab project release IPA. “Add to Sources” appears before Install. Enable it, install, and verify the repository appears in Sources. Plain HTTPS IPA links do not show that choice.
+- With DroidDeck 0.3.24 listed as the latest release, manually replace it with a 0.3.21 IPA. Sources should show installed 0.3.21 next to latest 0.3.24 and offer Update. If this is the first install from Files and no receipt exists, use “Link Installed App” on the DroidDeck IPA card once. This links a known bundle ID and does not install anything.
+- Update and return to Sources; the update indication should clear. An uninstalled app, a mismatched bundle ID, and a different IPA variant must not inherit the update indication.
+- A direct URL is associated with the release metadata only when it matches the selected asset URL exactly. If no checksum was published or the exact asset couldn't be verified, the tracked install uses the existing missing-checksum prompt.

@@ -255,7 +255,8 @@ extension LCAppListViewController {
             }
         }
         if let gitSource, signSuccess, let bundleIdentifier = finalNewApp.bundleIdentifier() {
-            GitReleaseImport.record(gitSource, bundleIdentifier: bundleIdentifier)
+            GitReleaseImport.record(gitSource, bundleIdentifier: bundleIdentifier,
+                                    installedVersion: finalNewApp.version())
         }
     }
 
@@ -270,6 +271,18 @@ extension LCAppListViewController {
                 switch choice {
                 case .direct(let input):
                     await self.installFromUrl(urlStr: input)
+                case .directGit(let direct, let addSource):
+                    guard addSource else {
+                        await self.installFromUrl(urlStr: direct.url.absoluteString)
+                        return
+                    }
+                    GitReleaseImport.saveSource(direct.repository)
+                    let release = try? await GitReleaseImport.load(direct.repository, tag: direct.tag)
+                    let matched = release.flatMap { direct.asset(in: $0) }
+                    let context = GitReleaseImport.InstallContext(direct: direct,
+                                                                 verifiedRelease: matched == nil ? nil : release,
+                                                                 verifiedAsset: matched)
+                    await self.installFromUrl(urlStr: direct.url.absoluteString, gitRelease: context)
                 case .manifest(let input):
                     await self.installFromPlist(urlStr: input)
                 case .gitSource(let repository, let release, let asset, let addSource):

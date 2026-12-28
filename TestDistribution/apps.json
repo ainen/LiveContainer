@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.36",
+          "date": "2026-12-28T20:07:28Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-860624a.ipa",
+          "size": 3263743,
+          "sha256": "d6e09fac0b1108545f94dddd7371dd5353d339cc3fd1a8c6e433e75835941c4a",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Offers Add to Sources on direct Git release IPA links and checks the installed app version for updates."
+        },
+        {
           "version": "3.8.35",
           "date": "2026-12-28T19:50:43Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-10278a4.ipa",

@@ -19,6 +19,42 @@ struct GitReleaseImportTests {
                 fatalError("Existing direct install changed: \(url)")
             }
         }
+        let directOld = Lookup.DirectAsset("https://github.com/Droid-Deck/DroidDeck-iOS/releases/download/v0.3.21/DroidDeck.ipa")
+        precondition(directOld?.repository.slug == "Droid-Deck/DroidDeck-iOS" && directOld?.tag == "v0.3.21")
+        let labDirect = Lookup.DirectAsset("https://gitlab.com/team/mobile/test/-/releases/v1.2/downloads/ios/Test.ipa")
+        precondition(labDirect?.repository.slug == "team/mobile/test" && labDirect?.tag == "v1.2")
+        precondition(Lookup.DirectAsset("https://gitlab.com/team/test/-/uploads/hash/Test.ipa")?.repository.slug == "team/test")
+        precondition(Lookup.DirectAsset("https://github.com/team/test/releases/latest/download/Test.ipa") != nil)
+        for url in ["https://github.com.example/team/test/releases/download/v1/Test.ipa",
+                    "https://github.com/team/test/raw/main/Test.ipa",
+                    "https://github.com/team/test/releases/download/v1/%2e%2e%2fTest.ipa",
+                    "https://user@github.com/team/test/releases/download/v1/Test.ipa",
+                    "https://gitlab.com/team/test/-/releases/v1/downloads/Test.zip"] {
+            precondition(Lookup.DirectAsset(url) == nil)
+        }
+        let latestAsset = Lookup.Asset(name: "DroidDeck.ipa", state: "uploaded",
+            browser_download_url: URL(string: "https://github.com/Droid-Deck/DroidDeck-iOS/releases/download/v0.3.24/DroidDeck.ipa")!)
+        let latest = Lookup.Release(tag_name: "v0.3.24", draft: false, prerelease: false, assets: [latestAsset], published_at: Date())
+        precondition(directOld?.asset(in: latest) == nil, "An old link must not get the latest checksum or tag")
+        let stale = Lookup.Receipt(selection: .init(repository: directOld!.repository.sourceURL.absoluteString,
+                           asset: latestAsset.name, tag: latest.tag_name, publishedAt: latest.published_at),
+                           bundleIdentifier: "test.droiddeck", installedVersion: "0.3.24")
+        func installed(_ version: String, id: String = "test.droiddeck") -> Lookup.InstalledApp {
+            .init(id: id, name: "DroidDeck", version: version)
+        }
+        precondition(stale.isUpdate(latest, asset: latestAsset, installed: installed("0.3.21")))
+        precondition(!stale.isUpdate(latest, asset: latestAsset, installed: installed("0.3.24")))
+        precondition(!stale.isUpdate(latest, asset: latestAsset, installed: installed("0.3.25")))
+        precondition(!stale.isUpdate(latest, asset: latestAsset, installed: installed("0.3.21", id: "other.app")))
+        precondition(!stale.isUpdate(latest, asset: latestAsset, installed: nil))
+        let manual = Lookup.Receipt(selection: .init(repository: stale.selection.repository,
+                            asset: latestAsset.name, tag: "", publishedAt: nil),
+                            bundleIdentifier: "test.droiddeck", installedVersion: "0.3.21")
+        precondition(manual.isUpdate(latest, asset: latestAsset, installed: installed("0.3.21")))
+        precondition(Lookup.Receipt.compareVersions("v1.2.10", "1.2.9") == .orderedDescending)
+        precondition(Lookup.Receipt.compareVersions("v1.2", "1.2.0") == .orderedSame)
+        precondition(Lookup.Receipt.compareVersions("some-tag", "1.2") == nil)
+        print("Direct Git IPA tracking and installed-version comparison passed")
         let releasesPage = try Lookup.Repository("https://github.com/Example/Project/releases")
         precondition(releasesPage.slug == repo.slug)
 

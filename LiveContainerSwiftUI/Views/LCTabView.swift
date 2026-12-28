@@ -110,6 +110,19 @@ struct LCTabView: View {
                 openAppsPage(.install(url, gitRelease: gitRelease))
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: GitReleaseImport.requestInstalledApps)) { _ in
+            // Sources is a separately compiled add-on. Do not include hidden apps.
+            let apps: [GitReleaseImport.InstalledApp] = DataManager.shared.model.apps.compactMap { model in
+                let info = model.appInfo
+                guard let id = info.bundleIdentifier(), id != "Unknown",
+                      let name = info.displayName(), let version = info.version() else { return nil }
+                return GitReleaseImport.InstalledApp(id: id, name: name, version: version)
+            }
+            guard let payload = try? JSONEncoder().encode(apps) else { return }
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: GitReleaseImport.installedAppsResponse, object: payload)
+            }
+        }
         .onOpenURL { url in
             dispatchURL(url: url)
         }

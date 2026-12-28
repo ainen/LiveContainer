@@ -38,6 +38,13 @@ extension GitReleaseImport {
         let selection: Selection?
         let integrity: Integrity
 
+        init(direct: DirectAsset, verifiedRelease: Release?, verifiedAsset: Asset?) {
+            selection = Selection(repository: direct.repository.sourceURL.absoluteString,
+                                  asset: direct.filename, tag: verifiedRelease?.tag_name ?? "",
+                                  publishedAt: verifiedRelease?.published_at)
+            integrity = verifiedAsset?.integrity ?? Integrity(publishedDigest: nil)
+        }
+
         init(repository: Repository, release: Release, asset: Asset, trackSource: Bool) {
             selection = trackSource ? Selection(repository: repository.sourceURL.absoluteString,
                                                 asset: asset.name, tag: release.tag_name,
@@ -49,21 +56,64 @@ extension GitReleaseImport {
     struct Receipt: Codable, Equatable {
         let selection: Selection
         let bundleIdentifier: String
+        var installedVersion: String? = nil
 
         func isUpdate(_ release: Release, asset: Asset) -> Bool {
+            releaseUpdate(release, asset: asset)
+        }
+
+        func isUpdate(_ release: Release, asset: Asset, installed: InstalledApp?) -> Bool {
+            guard let installed, installed.id == bundleIdentifier, selection.asset == asset.name else { return false }
+            // Only compare versions if this source's tags agree with its known
+            // packaged version, or the user linked an untracked install.
+            let comparable = selection.tag.isEmpty || installedVersion == nil
+                || Self.compareVersions(selection.tag, installedVersion ?? "") == .orderedSame
+            if comparable, let checked = Self.compareVersions(release.tag_name, installed.version) {
+                return checked == .orderedDescending
+            }
+            return installedVersion == installed.version && releaseUpdate(release, asset: asset)
+        }
+
+        static func compareVersions(_ tag: String, _ installed: String) -> ComparisonResult? {
+            let tag = tag.lowercased()
+            let release = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            func components(_ version: String) -> [Int]? {
+                let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+                guard (1...4).contains(parts.count), parts.allSatisfy({
+                    !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) }
+                }) else { return nil }
+                let values = parts.compactMap { Int($0) }
+                guard values.count == parts.count else { return nil }
+                return values + Array(repeating: 0, count: 4 - values.count)
+            }
+            guard let a = components(release), let b = components(installed) else { return nil }
+            if a == b { return .orderedSame }
+            return a.lexicographicallyPrecedes(b) ? .orderedAscending : .orderedDescending
+        }
+
+        private func releaseUpdate(_ release: Release, asset: Asset) -> Bool {
             guard selection.asset == asset.name, selection.tag != release.tag_name,
                   let previous = selection.publishedAt, let latest = release.published_at else { return false }
             return latest > previous
         }
     }
 
+    struct InstalledApp: Codable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let version: String
+    }
+
+    static let requestInstalledApps = Notification.Name("LCGitSourceRequestInstalledApps")
+    static let installedAppsResponse = Notification.Name("LCGitSourceInstalledAppsResponse")
+
     static func receipts(from data: Data) -> [String: Receipt] {
         (try? JSONDecoder().decode([String: Receipt].self, from: data)) ?? [:]
     }
 
-    static func record(_ selection: Selection, bundleIdentifier: String, defaults: UserDefaults = .standard) {
+    static func record(_ selection: Selection, bundleIdentifier: String, installedVersion: String? = nil, defaults: UserDefaults = .standard) {
         var entries = receipts(from: defaults.data(forKey: receiptsKey) ?? Data())
-        entries[selection.repository] = Receipt(selection: selection, bundleIdentifier: bundleIdentifier)
+        entries[selection.repository] = Receipt(selection: selection, bundleIdentifier: bundleIdentifier, installedVersion: installedVersion)
         if let encoded = try? JSONEncoder().encode(entries) {
             defaults.set(encoded, forKey: receiptsKey)
         }

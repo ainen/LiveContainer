@@ -1,16 +1,21 @@
 import Foundation
 
 extension GitReleaseImport {
-    static func load(_ repository: Repository, session: URLSession = GitProviderAPI.session) async throws -> Release {
+    static func load(_ repository: Repository, session: URLSession = GitProviderAPI.session, tag: String? = nil) async throws -> Release {
+        let encodedTag = tag?.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~")))
         if repository.provider == .gitlab {
             let project = try await loadGitLabProject(repository, session: session)
-            let url = URL(string: "https://gitlab.com/api/v4/projects/\(project.id)/releases/permalink/latest")!
+            let url = URL(string: "https://gitlab.com/api/v4/projects/\(project.id)/releases/\(encodedTag ?? "permalink/latest")")!
             let (data, response) = try await GitProviderAPI.data(for: URLRequest(url: url, timeoutInterval: 30),
                                                             session: session, provider: .gitlab)
             try checkResponse(response)
             return try decodeGitLab(data, project: project)
         }
-        let (data, response) = try await GitProviderAPI.data(for: repository.request, session: session)
+        var request = repository.request
+        if let encodedTag {
+            request.url = URL(string: "https://api.github.com/repos/\(repository.slug)/releases/tags/\(encodedTag)")!
+        }
+        let (data, response) = try await GitProviderAPI.data(for: request, session: session)
         guard let http = response as? HTTPURLResponse else { throw LookupError.unavailable }
         return try decode(data, response: http, repository: repository)
     }
