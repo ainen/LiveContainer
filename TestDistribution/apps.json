@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.21",
+          "date": "2026-12-28T04:54:20Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-a998fe0.ipa",
+          "size": 3111810,
+          "sha256": "9fa064beae9cb4c47bf715d02e94b237a64c74b4b5b0ad8590d03a7ed154c8f7",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Shows clean GitHub source titles, such as DroidDeck, while preserving the repo link in Manage Sources."
+        },
+        {
           "version": "3.8.20",
           "date": "2026-12-28T04:49:54Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-8f9aa12.ipa",
