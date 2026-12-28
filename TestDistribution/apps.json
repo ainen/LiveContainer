@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.26",
+          "date": "2026-12-28T05:14:40Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-7e3d2fc.ipa",
+          "size": 3165316,
+          "sha256": "ec695f6349bc1614713fdb8abeaeaf6ef656e264005d4f612a3758aa47eed47d",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Shows GitHub repository descriptions and uses a standard checkmark for selected IPA rows."
+        },
+        {
           "version": "3.8.25",
           "date": "2026-12-28T05:10:17Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-e36ae3a.ipa",
