@@ -42,11 +42,7 @@ struct GitHubTokenSettingsView: View {
                 } header: {
                     Text(provider == .github ? "Get a fine-grained token" : "Get a personal access token")
                 } footer: {
-                    if provider == .github {
-                        Text("Set an expiration, choose Public repositories (read-only), and leave extra permissions off. Generate the token, then copy and paste it above.")
-                    } else {
-                        Text("Name the token LiveContainer, set an expiration, and select only read_api. Create the token, then copy and paste it above. This is for GitLab.com.")
-                    }
+                    Text("\(tokenSetupStart)Name the token LiveContainer and set an expiration. \(tokenPermissions) Create the token, then copy and paste it above.")
                 }
 
                 if isSaved {
@@ -74,6 +70,20 @@ struct GitHubTokenSettingsView: View {
         }
         .onAppear { refreshSavedStatus() }
         .onDisappear { token = "" }
+    }
+
+    private var tokenSetupStart: String {
+        switch provider {
+        case .github: return ""
+        case .gitlab: return "Choose Generate token → Legacy token. "
+        }
+    }
+
+    private var tokenPermissions: String {
+        switch provider {
+        case .github: return "Choose Public repositories (read-only) and leave extra permissions off."
+        case .gitlab: return "Select only the read_api scope."
+        }
     }
 
     @ViewBuilder
