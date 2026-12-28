@@ -19,4 +19,22 @@ swiftc LiveContainerSwiftUI/Utilities/GitHubReleaseImport.swift \
 ```
 
 Public repositories and GitHub's latest stable release only. No authentication,
-prerelease selection, source building, or update tracking is included.
+prerelease selection or source building is included.
+
+## Tracked sources
+
+1. Use **Sources → +** and add the public repository
+   `https://github.com/Droid-Deck/DroidDeck-iOS`. It should show the latest tag
+   and, when expanded, the `DroidDeck.ipa` variant.
+2. Force-quit and reopen LiveContainer. The source should still be listed.
+3. Install from the source to establish the tracked version. Canceling the
+   importer must not mark the release installed. An IPA imported by the original
+   one-off prototype does not have a tracked version.
+4. Refresh Sources after a new stable release. When the same IPA filename is
+   present, the source shows **Update Available**. Install through the normal
+   replacement prompt. There is no background installation.
+5. If the publisher changes filenames, choose the intended variant explicitly.
+   The updater does not guess. Existing JSON sources continue to work.
+
+Run the compiled helper with `--droiddeck` to compare the real v0.3.21 release
+metadata against the live latest stable release, without downloading DroidDeck.

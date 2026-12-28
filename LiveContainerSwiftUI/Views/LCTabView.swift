@@ -101,7 +101,10 @@ struct LCTabView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { notification in
             if let info = notification.object as? [String: Any], let url = info["url"] as? URL {
-                openAppsPage(.install(url))
+                let github = (info["githubSelection"] as? Data).flatMap {
+                    try? JSONDecoder().decode(GitHubReleaseImport.Selection.self, from: $0)
+                }
+                openAppsPage(.install(url, github: github))
             }
         }
         .onOpenURL { url in

@@ -21,8 +21,8 @@ extension LCAppListViewController {
         switch request {
         case .open(let url):
             handleURL(url: url)
-        case .install(let url):
-            Task { await installFromUrl(urlStr: url.absoluteString) }
+        case .install(let url, let github):
+            Task { await installFromUrl(urlStr: url.absoluteString, github: github) }
         }
     }
 
@@ -103,7 +103,7 @@ extension LCAppListViewController {
         extract(path, destination, progress)
     }
 
-    func installIpaFile(_ url:URL) async throws {
+    func installIpaFile(_ url: URL, github: GitHubReleaseImport.Selection? = nil) async throws {
         let fm = FileManager()
 
         let progress = Progress.discreteProgress(totalUnitCount: 100)
@@ -141,6 +141,12 @@ extension LCAppListViewController {
 
         guard let newAppInfo = LCAppInfo(bundlePath: appFolderPath.path) else {
             throw "lc.appList.infoPlistCannotReadError".loc
+        }
+
+        if let github, let expected = GitHubReleaseImport.expectedBundle(for: github),
+           newAppInfo.bundleIdentifier() != expected {
+            try? fm.removeItem(at: payloadPath)
+            throw "This IPA has a different bundle identifier from the app previously installed from this GitHub source.".loc
         }
 
         var appRelativePath = "\(newAppInfo.bundleIdentifier()!.sanitizeNonACSII()).app"
@@ -247,6 +253,9 @@ extension LCAppListViewController {
             if let urlSchemes = finalNewApp.urlSchemes() as? [String], !urlSchemes.isEmpty {
                 UserDefaults.lcShared().mutableArrayValue(forKey: "LCGuestURLSchemes").addObjects(from: urlSchemes)
             }
+        }
+        if let github, signSuccess, let bundleIdentifier = finalNewApp.bundleIdentifier() {
+            GitHubReleaseImport.record(github, bundleIdentifier: bundleIdentifier)
         }
     }
 
@@ -356,7 +365,7 @@ extension LCAppListViewController {
         }
     }
 
-    func installFromUrl(urlStr: String) async {
+    func installFromUrl(urlStr: String, github: GitHubReleaseImport.Selection? = nil) async {
         // ignore any install request if we are installing another app
         if installing {
             return
@@ -453,7 +462,7 @@ extension LCAppListViewController {
             if downloadHelper.cancelled {
                 return
             }
-            try await installIpaFile(destinationURL)
+            try await installIpaFile(destinationURL, github: github)
             try fileManager.removeItem(at: destinationURL)
         } catch {
             showError(error.localizedDescription)

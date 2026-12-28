@@ -33,6 +33,8 @@ enum GitHubReleaseImport {
 
         var slug: String { "\(owner)/\(name)" }
 
+        var sourceURL: URL { URL(string: "https://github.com/\(slug.lowercased())")! }
+
         var request: URLRequest {
             // Both path components are validated before this URL is constructed.
             let url = URL(string: "https://api.github.com/repos/\(slug)/releases/latest")!
@@ -43,17 +45,57 @@ enum GitHubReleaseImport {
         }
     }
 
-    struct Asset: Decodable {
+    struct Asset: Decodable, Hashable {
         let name: String
         let state: String
         let browser_download_url: URL
     }
 
-    struct Release: Decodable {
+    struct Release: Decodable, Hashable {
         let tag_name: String
         let draft: Bool
         let prerelease: Bool
         let assets: [Asset]
+        let published_at: Date?
+    }
+
+
+    static let receiptsKey = "LCGitHubSourceReceipts"
+
+    struct Selection: Codable, Equatable {
+        let repository: String
+        let asset: String
+        let tag: String
+        let publishedAt: Date?
+    }
+
+    struct Receipt: Codable, Equatable {
+        let selection: Selection
+        let bundleIdentifier: String
+
+        func isUpdate(_ release: Release, asset: Asset) -> Bool {
+            guard selection.asset == asset.name, selection.tag != release.tag_name,
+                  let previous = selection.publishedAt, let latest = release.published_at else { return false }
+            return latest > previous
+        }
+    }
+
+    static func receipts(from data: Data) -> [String: Receipt] {
+        (try? JSONDecoder().decode([String: Receipt].self, from: data)) ?? [:]
+    }
+
+    static func record(_ selection: Selection, bundleIdentifier: String, defaults: UserDefaults = .standard) {
+        var entries = receipts(from: defaults.data(forKey: receiptsKey) ?? Data())
+        entries[selection.repository] = Receipt(selection: selection, bundleIdentifier: bundleIdentifier)
+        if let encoded = try? JSONEncoder().encode(entries) {
+            defaults.set(encoded, forKey: receiptsKey)
+        }
+    }
+
+    static func expectedBundle(for selection: Selection, defaults: UserDefaults = .standard) -> String? {
+        let entries = receipts(from: defaults.data(forKey: receiptsKey) ?? Data())
+        guard let prior = entries[selection.repository], prior.selection.asset == selection.asset else { return nil }
+        return prior.bundleIdentifier
     }
 
     static func load(_ repository: Repository, session: URLSession = .shared) async throws -> Release {
@@ -72,7 +114,9 @@ enum GitHubReleaseImport {
             throw LookupError.rateLimited
         default: throw LookupError.unavailable
         }
-        guard let release = try? JSONDecoder().decode(Release.self, from: data),
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let release = try? decoder.decode(Release.self, from: data),
               !release.draft, !release.prerelease else { throw LookupError.unavailable }
         let prefix = "/\(repository.slug.lowercased())/releases/download/"
         let assets = release.assets.filter { asset in
@@ -87,6 +131,6 @@ enum GitHubReleaseImport {
                 && url.lastPathComponent == asset.name
         }
         guard !assets.isEmpty else { throw LookupError.noIPA }
-        return Release(tag_name: release.tag_name, draft: false, prerelease: false, assets: assets)
+        return Release(tag_name: release.tag_name, draft: false, prerelease: false, assets: assets, published_at: release.published_at)
     }
 }

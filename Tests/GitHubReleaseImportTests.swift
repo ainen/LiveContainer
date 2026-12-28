@@ -61,6 +61,54 @@ struct GitHubReleaseImportTests {
         try expectError(.unavailable, Data(), response(503))
         print("PASS: repository parsing, release filtering, and eight error cases")
 
+        let droidDeck = try Lookup.Repository("https://GitHub.com/Droid-Deck/DroidDeck-iOS/releases/")
+        precondition(droidDeck.sourceURL.absoluteString == "https://github.com/droid-deck/droiddeck-ios")
+        let receipt = Lookup.Receipt(
+            selection: .init(repository: droidDeck.sourceURL.absoluteString, asset: "DroidDeck.ipa",
+                             tag: "v0.3.21", publishedAt: Date(timeIntervalSince1970: 100)),
+            bundleIdentifier: "test.droiddeck")
+        let nextAsset = Lookup.Asset(name: "DroidDeck.ipa", state: "uploaded",
+                                     browser_download_url: URL(string: "https://github.com/Droid-Deck/DroidDeck-iOS/releases/download/v0.3.22/DroidDeck.ipa")!)
+        let otherAsset = Lookup.Asset(name: "Another.ipa", state: "uploaded", browser_download_url: nextAsset.browser_download_url)
+        let nextRelease = Lookup.Release(tag_name: "v0.3.22", draft: false, prerelease: false,
+                                         assets: [nextAsset, otherAsset], published_at: Date(timeIntervalSince1970: 200))
+        precondition(receipt.isUpdate(nextRelease, asset: nextAsset))
+        precondition(!receipt.isUpdate(nextRelease, asset: otherAsset))
+        let olderRelease = Lookup.Release(tag_name: "v0.3.20", draft: false, prerelease: false,
+                                          assets: [nextAsset], published_at: Date(timeIntervalSince1970: 99))
+        precondition(!receipt.isUpdate(olderRelease, asset: nextAsset))
+        let reissuedTag = Lookup.Release(tag_name: "v0.3.21", draft: false, prerelease: false,
+                                         assets: [nextAsset], published_at: Date(timeIntervalSince1970: 200))
+        precondition(!receipt.isUpdate(reissuedTag, asset: nextAsset))
+        let suite = "LiveContainer.GitHubReleaseTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        Lookup.record(receipt.selection, bundleIdentifier: receipt.bundleIdentifier, defaults: defaults)
+        let reopened = UserDefaults(suiteName: suite)!
+        let saved = Lookup.receipts(from: reopened.data(forKey: Lookup.receiptsKey)!)[receipt.selection.repository]
+        precondition(saved == receipt)
+        let nextSelection = Lookup.Selection(repository: receipt.selection.repository, asset: nextAsset.name,
+                                             tag: nextRelease.tag_name, publishedAt: nextRelease.published_at)
+        precondition(Lookup.expectedBundle(for: nextSelection, defaults: reopened) == receipt.bundleIdentifier)
+        Lookup.record(nextSelection, bundleIdentifier: receipt.bundleIdentifier, defaults: reopened)
+        let updated = Lookup.receipts(from: reopened.data(forKey: Lookup.receiptsKey)!)[receipt.selection.repository]
+        precondition(updated?.isUpdate(nextRelease, asset: nextAsset) == false)
+        print("PASS: persistent receipts, newer-release detection, variant matching, and downgrade rejection")
+
+        if CommandLine.arguments.contains("--droiddeck") {
+            let latest = try await Lookup.load(droidDeck)
+            let url = URL(string: "https://api.github.com/repos/Droid-Deck/DroidDeck-iOS/releases/tags/v0.3.21")!
+            let (priorData, priorResponse) = try await URLSession.shared.data(from: url)
+            let prior = try Lookup.decode(priorData, response: priorResponse as! HTTPURLResponse, repository: droidDeck)
+            let choice = latest.assets.first(where: { $0.name == "DroidDeck.ipa" })!
+            let existing = Lookup.Receipt(selection: .init(repository: droidDeck.sourceURL.absoluteString,
+                                                          asset: choice.name, tag: prior.tag_name,
+                                                          publishedAt: prior.published_at), bundleIdentifier: "test.droiddeck")
+            precondition(prior.assets.contains(where: { $0.name == choice.name }))
+            precondition(existing.isUpdate(latest, asset: choice))
+            print("PASS: GitHub DroidDeck metadata detected \(prior.tag_name) → \(latest.tag_name) for \(choice.name)")
+        }
+
         if CommandLine.arguments.contains("--live") {
             let repository = try Lookup.Repository("https://github.com/LiveContainer/LiveContainer")
             let live = try await Lookup.load(repository)
