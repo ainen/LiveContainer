@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.30",
+          "date": "2026-12-28T05:36:03Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-4cc9df5.ipa",
+          "size": 3217139,
+          "sha256": "caa18522ac4ab56c63fcdaf3762baf76cf20d8421946f7828a150982fe836801",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Adds an optional GitLab.com token and public GitLab project release sources, separate from GitHub credentials."
+        },
+        {
           "version": "3.8.29",
           "date": "2026-12-28T05:32:12Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-a968737.ipa",
