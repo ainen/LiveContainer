@@ -280,12 +280,22 @@ extension LCAppListViewController {
     private func installFromGitHub(_ repository: GitHubReleaseImport.Repository) async {
         do {
             let release = try await lookupGitHubRelease(repository)
-            let alert = UIAlertController(title: "lc.appList.github.chooseIPA".loc,
-                                          message: "\(repository.slug) · \(release.tag_name)",
-                                          preferredStyle: .alert)
-            let choices = release.assets.map { ($0.name, UIAlertAction.Style.default, $0.browser_download_url) }
-            guard let url = await choose(alert, choices: choices) else { return }
-            await installFromUrl(urlStr: url.absoluteString)
+            let presenter = promptPresenter
+            guard presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else { return }
+            let picker = GitHubIPAPickerController(repository: repository.displayName(publishedName: repository.name),
+                                                   release: release, isSavedSource: GitHubReleaseImport.isSaved(repository)) { [weak self] asset, saveSource in
+                guard let self, !self.installing, self.sharedModel.multiLCStatus != 2 else { return }
+                let selection: GitHubReleaseImport.Selection?
+                if saveSource {
+                    GitHubReleaseImport.saveSource(repository)
+                    selection = .init(repository: repository.sourceURL.absoluteString, asset: asset.name,
+                                      tag: release.tag_name, publishedAt: release.published_at)
+                } else {
+                    selection = nil
+                }
+                Task { await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection) }
+            }
+            presenter.present(picker, animated: true)
         } catch GitHubReleaseImport.LookupError.notFound {
             showError("lc.appList.github.notFound".loc)
         } catch GitHubReleaseImport.LookupError.rateLimited {

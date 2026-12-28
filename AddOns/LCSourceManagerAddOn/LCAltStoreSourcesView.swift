@@ -160,7 +160,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
     
     @Published private(set) var sources: [SourceItem] = []
     @Published var isRefreshingAll = false
-    private let defaultsKey = "LCAltStoreSourceURLs"
+    private let defaultsKey = GitHubReleaseImport.sourceURLsKey
 
     private let cacheDirectoryName = "AltStoreSourceCache"
     private var hasLoadedSources = false
@@ -175,7 +175,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
         }
     }
     
-    func addSource(from rawValue: String) async -> String? {
+    func addSource(from rawValue: String) -> String? {
         guard let enteredURL = normalizeSourceURL(from: rawValue) else {
             return "lc.sources.error.invalidUrl".loc
         }
@@ -188,10 +188,17 @@ final class AltStoreSourcesViewModel: ObservableObject {
         
         sources.append(SourceItem(url: normalizedURL))
         persistSources()
-        await refreshSource(url: normalizedURL)
+        Task { await refreshSource(url: normalizedURL) }
         return nil
     }
     
+    func revealSavedGitHubSource(_ url: URL) {
+        guard hasLoadedSources, !sources.contains(where: { $0.url == url }),
+              (UserDefaults.standard.stringArray(forKey: defaultsKey) ?? []).contains(url.absoluteString) else { return }
+        sources.append(SourceItem(url: url))
+        Task { await refreshSource(url: url) }
+    }
+
     func removeSource(_ item: SourceItem) {
         sources.removeAll { $0.id == item.id }
         persistSources()
@@ -557,6 +564,7 @@ struct LCSourcesView: View {
     @StateObject private var searchContext = SearchContext()
     @State private var expandedSources: Set<URL> = []
     @State private var isManagingSources = false
+    @State private var isAddingSource = false
     @AppStorage(GitHubReleaseImport.receiptsKey) private var githubReceipts = Data()
     @ObservedObject var handler: LCSourceURLHandler
 
@@ -622,9 +630,13 @@ struct LCSourcesView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("lc.sources.addSource".loc, systemImage: "plus") {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Manage Sources", systemImage: "ellipsis.circle") {
                         isManagingSources = true
+                    }
+                    .disabled(viewModel.sources.isEmpty)
+                    Button("lc.sources.addSource".loc, systemImage: "plus") {
+                        isAddingSource = true
                     }
                 }
             }
@@ -658,25 +670,14 @@ struct LCSourcesView: View {
                 Text("lc.sources.removeConfirmation.message %@".localizeWithFormat(""))
             }
         }
+        .sheet(isPresented: $isAddingSource) {
+            AddSourceSheet { value in viewModel.addSource(from: value) }
+        }
         .sheet(isPresented: $isManagingSources) {
-            if #available(iOS 16.0, *) {
-                ManageSourcesSheet(
-                    viewModel: viewModel,
-                    isPresented: $isManagingSources,
-                    onAdd: { rawValue in
-                        await handleAddSource(rawValue)
-                    }
-                )
-                .presentationDetents([.large])
-            } else {
-                ManageSourcesSheet(
-                    viewModel: viewModel,
-                    isPresented: $isManagingSources,
-                    onAdd: { rawValue in
-                        await handleAddSource(rawValue)
-                    }
-                )
-            }
+            ManageSourcesSheet(viewModel: viewModel, isPresented: $isManagingSources)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: GitHubReleaseImport.sourceAdded)) { notification in
+            if let url = notification.object as? URL { viewModel.revealSavedGitHubSource(url) }
         }
         .searchable(text: $searchContext.query, placement: .navigationBarDrawer(displayMode: .always))
         .onAppear(perform: activateIfSelected)
@@ -738,10 +739,10 @@ struct LCSourcesView: View {
     }
     
     @MainActor
-    private func handleAddSource(_ rawValue: String) async -> Bool {
+    private func handleAddSource(_ rawValue: String) -> Bool {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        let error = await viewModel.addSource(from: trimmed)
+        let error = viewModel.addSource(from: trimmed)
         if let error {
             errorMessage = error
             return false
@@ -800,21 +801,64 @@ struct LCSourcesView: View {
         handler.pendingURL = nil
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         if let sourceURL = components?.queryItems?.first(where: { $0.name == "url" })?.value {
-            Task { await handleAddSource(sourceURL) }
+            _ = handleAddSource(sourceURL)
         }
+    }
+}
+
+private struct AddSourceSheet: View {
+    let onAdd: (String) -> String?
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var address = ""
+    @State private var error: String?
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    TextField("Source URL", text: $address)
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.go)
+                        .focused($focused)
+                        .onSubmit(add)
+                } footer: {
+                    Text(error ?? "Paste a GitHub repository link or an AltStore source URL.")
+                        .foregroundStyle(error == nil ? Color.secondary : Color.red)
+                }
+            }
+            .navigationTitle("lc.sources.addSource".loc)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("lc.common.cancel".loc) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add".loc, action: add)
+                        .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func add() {
+        let url = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty else { return }
+        error = onAdd(url)
+        if error == nil { dismiss() }
     }
 }
 
 private struct ManageSourcesSheet: View {
     @ObservedObject var viewModel: AltStoreSourcesViewModel
     @Binding var isPresented: Bool
-    let onAdd: (String) async -> Bool
-    
-    @State private var manualSourceValue = ""
-    @State private var isAddingManual = false
     @State private var sourcePendingRemoval: AltStoreSourcesViewModel.SourceItem?
-    @FocusState private var isManualFieldFocused: Bool
-    
+
     var body: some View {
         NavigationView {
             List {
@@ -850,36 +894,9 @@ private struct ManageSourcesSheet: View {
                     Text("lc.sources.manage.current".loc)
                 }
                 
-                Section {
-                    VStack(alignment: .leading, spacing: 12) {
-                        TextField("Source JSON or GitHub repository URL", text: $manualSourceValue)
-                            .textContentType(.URL)
-                            .keyboardType(.URL)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .focused($isManualFieldFocused)
-                        
-                        Button {
-                            attemptManualAdd()
-                        } label: {
-                            if isAddingManual {
-                                ProgressView()
-                                    .frame(maxWidth: .infinity)
-                            } else {
-                                Text("lc.sources.addSource".loc)
-                                    .frame(maxWidth: .infinity)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(manualSourceValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAddingManual)
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text("lc.sources.manage.manual".loc)
-                }
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("lc.sources.addSource".loc)
+            .navigationTitle("Manage Sources".loc)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("lc.common.close".loc) {
@@ -921,19 +938,7 @@ private struct ManageSourcesSheet: View {
         return nil
     }
     
-    private func attemptManualAdd() {
-        let trimmed = manualSourceValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isAddingManual else { return }
-        isAddingManual = true
-        Task {
-            let success = await onAdd(trimmed)
-            if success {
-                manualSourceValue = ""
-                isManualFieldFocused = false
-            }
-            isAddingManual = false
-        }
-    }
+
 }
 
 private struct AltStoreSourceSectionView: View {

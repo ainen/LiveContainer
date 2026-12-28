@@ -98,6 +98,15 @@ struct GitHubReleaseImportTests {
         let suite = "LiveContainer.GitHubReleaseTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["https://example.com/apps.json"], forKey: Lookup.sourceURLsKey)
+        precondition(!Lookup.isSaved(droidDeck, defaults: defaults))
+        precondition(Lookup.saveSource(droidDeck, defaults: defaults))
+        precondition(!Lookup.saveSource(droidDeck, defaults: defaults))
+        let equivalent = try Lookup.Repository("https://github.com/droid-deck/droiddeck-ios.git")
+        precondition(Lookup.isSaved(equivalent, defaults: defaults))
+        precondition(defaults.stringArray(forKey: Lookup.sourceURLsKey) == [
+            "https://example.com/apps.json", droidDeck.sourceURL.absoluteString
+        ])
         Lookup.record(receipt.selection, bundleIdentifier: receipt.bundleIdentifier, defaults: defaults)
         let reopened = UserDefaults(suiteName: suite)!
         let saved = Lookup.receipts(from: reopened.data(forKey: Lookup.receiptsKey)!)[receipt.selection.repository]
@@ -127,6 +136,15 @@ struct GitHubReleaseImportTests {
             precondition(prior.assets.contains(where: { $0.name == choice.name }))
             precondition(existing.isUpdate(latest, asset: choice))
             print("PASS: GitHub DroidDeck metadata detected \(prior.tag_name) → \(latest.tag_name) for \(choice.name)")
+        }
+
+        if CommandLine.arguments.contains("--manic") {
+            let repo = try Lookup.Repository("https://github.com/Manic-EMU/ManicEMU")
+            let release = try await Lookup.load(repo)
+            let names = release.assets.map(\.name)
+            precondition(names.count >= 2)
+            precondition(names.contains(where: { $0.contains("WithWatchOS") }))
+            print("PASS: ManicEMU \(release.tag_name) exposes distinct IPA variants: \(names)")
         }
 
         if CommandLine.arguments.contains("--live") {

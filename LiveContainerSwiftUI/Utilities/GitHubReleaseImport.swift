@@ -128,6 +128,26 @@ enum GitHubReleaseImport {
     }
 
 
+    static let sourceURLsKey = "LCAltStoreSourceURLs"
+    static let sourceAdded = Notification.Name("LCGitHubSourceAdded")
+
+    static func isSaved(_ repository: Repository, defaults: UserDefaults = .standard) -> Bool {
+        let addresses = defaults.stringArray(forKey: sourceURLsKey) ?? []
+        return addresses.contains { address in
+            (try? Repository(address))?.sourceURL == repository.sourceURL
+        }
+    }
+
+    @discardableResult
+    static func saveSource(_ repository: Repository, defaults: UserDefaults = .standard) -> Bool {
+        guard !isSaved(repository, defaults: defaults) else { return false }
+        var addresses = defaults.stringArray(forKey: sourceURLsKey) ?? []
+        addresses.append(repository.sourceURL.absoluteString)
+        defaults.set(addresses, forKey: sourceURLsKey)
+        NotificationCenter.default.post(name: sourceAdded, object: repository.sourceURL)
+        return true
+    }
+
     static let receiptsKey = "LCGitHubSourceReceipts"
 
     struct Selection: Codable, Equatable {
