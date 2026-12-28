@@ -1,44 +1,62 @@
 import SwiftUI
+import UIKit
 
 struct GitHubTokenSettingsView: View {
     @State private var token = ""
-    @State private var isSaved = GitHubTokenStore.read() != nil
+    @State private var isSaved = false
     @State private var error: String?
     @FocusState private var tokenFocused: Bool
     @State private var confirmRemoval = false
 
     var body: some View {
-        Form {
-            Section {
-                Link(destination: GitHubTokenStore.createURL) {
-                    Label("Create a GitHub Token", systemImage: "arrow.up.right")
+        ScrollViewReader { scroll in
+            Form {
+                Section {
+                    HStack(spacing: 12) {
+                        SecureField(isSaved ? "Replacement token" : "Paste your token", text: $token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($tokenFocused)
+                            .submitLabel(.done)
+                            .onSubmit(save)
+                            .frame(maxWidth: .infinity)
+                        pasteButton
+                    }
+                    .id("token-entry")
+                    Button("Save Token", action: save)
+                        .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let error {
+                        Text(error).foregroundStyle(.red)
+                    }
+                } header: {
+                    Text(isSaved ? "Token saved" : "No token saved")
+                } footer: {
+                    Text("Optional. Raises GitHub’s request limit. Stored on this device and sent only to GitHub’s API.")
                 }
-                Text("Name it LiveContainer, set an expiration, and choose Public repositories (read-only). Leave extra permissions off.")
-                Text("Generate and copy the token, then paste it below.")
-            } header: {
-                Text("Get a fine-grained token")
-            }
 
-            Section {
-                LabeledContentCompat(label: "Status", value: isSaved ? "Token saved" : "Not set")
-                SecureField(isSaved ? "Paste a replacement token" : "Paste your token", text: $token)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .focused($tokenFocused)
-                    .submitLabel(.done)
-                    .onSubmit(save)
-                Button("Save Token", action: save)
-                    .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Section {
+                    Link(destination: GitHubTokenStore.createURL) {
+                        Label("Create a GitHub Token", systemImage: "arrow.up.right")
+                    }
+                } header: {
+                    Text("Get a fine-grained token")
+                } footer: {
+                    Text("Set an expiration, choose Public repositories (read-only), and leave extra permissions off. Generate the token, then copy and paste it above.")
+                }
+
                 if isSaved {
-                    Button("Remove Token", role: .destructive) {
-                        confirmRemoval = true
+                    Section {
+                        Button("Remove Token", role: .destructive) {
+                            tokenFocused = false
+                            confirmRemoval = true
+                        }
                     }
                 }
-                if let error {
-                    Text(error).foregroundStyle(.red)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if tokenFocused {
+                    withAnimation { scroll.scrollTo("token-entry", anchor: .top) }
                 }
-            } footer: {
-                Text("Optional. A token raises GitHub’s request limit, but limits still apply. It stays in this device’s Keychain and is sent only to GitHub’s API.")
             }
         }
         .navigationTitle("GitHub Token")
@@ -49,7 +67,38 @@ struct GitHubTokenSettingsView: View {
         } message: {
             Text("LiveContainer will use GitHub’s lower, unauthenticated request limit. This won’t revoke the token on GitHub.")
         }
+        .onAppear { refreshSavedStatus() }
         .onDisappear { token = "" }
+    }
+
+    @ViewBuilder
+    private var pasteButton: some View {
+        if #available(iOS 16, *) {
+            PasteButton(payloadType: String.self) { values in
+                if let value = values.first { paste(value) }
+            }
+            .labelStyle(.iconOnly)
+            .accessibilityLabel("Paste Token")
+            .fixedSize()
+        } else {
+            Button {
+                if let value = UIPasteboard.general.string { paste(value) }
+            } label: {
+                Label("Paste Token", systemImage: "clipboard")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Paste Token")
+        }
+    }
+
+    private func paste(_ value: String) {
+        token = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        error = nil
+    }
+
+    private func refreshSavedStatus() {
+        isSaved = GitHubTokenStore.read() != nil
     }
 
     private func save() {
@@ -76,19 +125,6 @@ struct GitHubTokenSettingsView: View {
             self.error = nil
         } catch {
             self.error = "Couldn’t remove the saved token. Try again."
-        }
-    }
-}
-
-private struct LabeledContentCompat: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack {
-            Text(label)
-            Spacer()
-            Text(value).foregroundStyle(.secondary)
         }
     }
 }

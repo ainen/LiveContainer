@@ -115,50 +115,51 @@ extension LCAppListViewController {
         }
         let decompressProgress = Progress.discreteProgress(totalUnitCount: 100)
         progress.addChild(decompressProgress, withPendingUnitCount: 80)
-        let payloadPath = fm.temporaryDirectory.appendingPathComponent("Payload")
-        if fm.fileExists(atPath: payloadPath.path) {
-            try fm.removeItem(at: payloadPath)
+        let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: staging) }
+        let payloadPath = staging.appendingPathComponent("Payload", isDirectory: true)
+
+        guard await decompress(url.path, staging.path, decompressProgress) == 0 else {
+            throw "This IPA couldn’t be safely unpacked. It may be damaged, too large, or contain unsupported files.".loc
         }
 
-        // decompress
-        guard await decompress(url.path, fm.temporaryDirectory.path, decompressProgress) == 0 else {
-            throw "lc.appList.urlFileIsNotIpaError".loc
-        }
-
-        let payloadContents = try fm.contentsOfDirectory(atPath: payloadPath.path)
-        var appBundleName : String? = nil
-        for fileName in payloadContents {
-            if fileName.hasSuffix(".app") {
-                appBundleName = fileName
-                break
-            }
-        }
-        guard let appBundleName = appBundleName else {
+        guard let payloadContents = try? fm.contentsOfDirectory(at: payloadPath,
+                                                              includingPropertiesForKeys: [.isDirectoryKey],
+                                                              options: [.skipsHiddenFiles]) else {
             throw "lc.appList.bundleNotFondError".loc
         }
+        let applications = payloadContents.filter { candidate in
+            candidate.pathExtension == "app" &&
+                (try? candidate.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
+        guard let appFolderPath = applications.first, applications.count == 1 else {
+            throw "The IPA must contain exactly one app in its Payload folder.".loc
+        }
 
-        let appFolderPath = payloadPath.appendingPathComponent(appBundleName)
-
-        guard let newAppInfo = LCAppInfo(bundlePath: appFolderPath.path) else {
+        let plist = appFolderPath.appendingPathComponent("Info.plist")
+        guard let info = NSDictionary(contentsOf: plist),
+              let bundleIdentifier = info["CFBundleIdentifier"] as? String,
+              bundleIdentifier.range(of: #"^[A-Za-z0-9][A-Za-z0-9.\-]{0,254}$"#, options: .regularExpression) != nil,
+              LCAppInfo(bundlePath: appFolderPath.path) != nil else {
             throw "lc.appList.infoPlistCannotReadError".loc
         }
 
         if let github, let expected = GitHubReleaseImport.expectedBundle(for: github),
-           newAppInfo.bundleIdentifier() != expected {
-            try? fm.removeItem(at: payloadPath)
+           bundleIdentifier != expected {
             throw "This IPA has a different bundle identifier from the app previously installed from this GitHub source.".loc
         }
 
-        var appRelativePath = "\(newAppInfo.bundleIdentifier()!.sanitizeNonACSII()).app"
+        var appRelativePath = "\(bundleIdentifier).app"
         var outputFolder = LCPath.bundlePath.appendingPathComponent(appRelativePath)
         var appToReplace : LCAppModel? = nil
         // Folder exist! show alert for user to choose which bundle to replace
         var sameBundleIdApp = sharedModel.apps.filter { app in
-            return app.appInfo.bundleIdentifier()! == newAppInfo.bundleIdentifier()
+            return app.appInfo.bundleIdentifier() == bundleIdentifier
         }
         if sameBundleIdApp.count == 0 {
             sameBundleIdApp = sharedModel.hiddenApps.filter { app in
-                return app.appInfo.bundleIdentifier()! == newAppInfo.bundleIdentifier()
+                return app.appInfo.bundleIdentifier() == bundleIdentifier
             }
 
             // we found a hidden app, we need to authenticate before proceeding
@@ -176,7 +177,7 @@ extension LCAppListViewController {
         }
 
         if fm.fileExists(atPath: outputFolder.path) || sameBundleIdApp.count > 0 {
-            appRelativePath = "\(newAppInfo.bundleIdentifier()!)_\(Int(CFAbsoluteTimeGetCurrent())).app"
+            appRelativePath = "\(bundleIdentifier)_\(Int(CFAbsoluteTimeGetCurrent())).app"
 
             let alert = UIAlertController(title: "lc.appList.installation".loc,
                                           message: "lc.appList.installReplaceTip".loc, preferredStyle: .alert)
@@ -187,7 +188,6 @@ extension LCAppListViewController {
                 return (path, .destructive, AppReplaceOption(nameOfFolderToInstall: path, appToReplace: app))
             }
             guard let installOptionChosen = await choose(alert, choices: options, cancel: "lc.appList.abortInstallation".loc) else {
-                try fm.removeItem(at: payloadPath)
                 return
             }
 
