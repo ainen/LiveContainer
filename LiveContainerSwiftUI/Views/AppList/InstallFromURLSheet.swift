@@ -106,8 +106,11 @@ struct InstallFromURLSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: selected == asset ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(selected == asset ? Color.accentColor : Color.secondary)
+                        Image(systemName: "checkmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(minWidth: 24, alignment: .trailing)
+                            .opacity(selected == asset ? 1 : 0)
                             .accessibilityHidden(true)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

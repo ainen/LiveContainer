@@ -986,9 +986,10 @@ private struct AltStoreSourceSectionView: View {
             }
             
             if let release = item.githubRelease {
-                HStack {
-                    Text("GitHub · \(release.tag_name)")
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: item.githubPresentation?.summary ?? "GitHub · \(release.tag_name)")
                         .foregroundStyle(.secondary)
+                        .lineLimit(3)
                     if item.error == nil, release.assets.contains(where: { githubReceipt?.isUpdate(release, asset: $0) == true }) {
                         Label("Update Available", systemImage: "arrow.down.circle.fill")
                             .font(.footnote.weight(.semibold))

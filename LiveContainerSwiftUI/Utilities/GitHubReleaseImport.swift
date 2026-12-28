@@ -68,6 +68,7 @@ enum GitHubReleaseImport {
 
     struct Presentation: Hashable {
         let repositoryName: String?
+        let summary: String?
         let icon: URL?
         let publisher: String?
     }
@@ -78,6 +79,7 @@ enum GitHubReleaseImport {
             let avatar_url: URL?
         }
         let name: String
+        let description: String?
         let owner: Owner
     }
 
@@ -103,7 +105,14 @@ enum GitHubReleaseImport {
         let avatar = repo?.owner.avatar_url.flatMap { url in
             url.scheme == "https" && url.host == "avatars.githubusercontent.com" ? url : nil
         }
-        return Presentation(repositoryName: repo?.name, icon: appIcon ?? avatar, publisher: repo?.owner.login)
+        return Presentation(repositoryName: repo?.name, summary: sourceSummary(repo?.description),
+                            icon: appIcon ?? avatar, publisher: repo?.owner.login)
+    }
+
+    static func sourceSummary(_ description: String?) -> String? {
+        guard let description else { return nil }
+        let summary = description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return summary.isEmpty ? nil : summary
     }
 
     private static func metadata<T: Decodable>(_ type: T.Type, from url: URL, session: URLSession) async -> T? {

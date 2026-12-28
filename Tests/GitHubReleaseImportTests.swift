@@ -92,6 +92,11 @@ struct GitHubReleaseImportTests {
         try expectError(.unauthorized, Data(), response(401))
         print("PASS: optional fine-grained token, API-only headers and redirect allowlist, unauthorized handling")
 
+        precondition(Lookup.sourceSummary(nil) == nil)
+        precondition(Lookup.sourceSummary(" \n\t ") == nil)
+        precondition(Lookup.sourceSummary("  An iOS emulator.\nBuilt for small screens. ") ==
+                     "An iOS emulator. Built for small screens.")
+
         let droidDeck = try Lookup.Repository("https://GitHub.com/Droid-Deck/DroidDeck-iOS/releases/")
         precondition(droidDeck.sourceURL.absoluteString == "https://github.com/droid-deck/droiddeck-ios")
         precondition(droidDeck.displayName(publishedName: "DroidDeck-iOS") == "DroidDeck")
@@ -142,6 +147,7 @@ struct GitHubReleaseImportTests {
             let latest = try await Lookup.load(droidDeck)
             let presentation = await Lookup.loadPresentation(droidDeck)
             precondition(presentation.publisher == "Droid-Deck")
+            precondition(presentation.summary?.localizedCaseInsensitiveContains("Steam") == true)
             precondition(droidDeck.displayName(publishedName: presentation.repositoryName) == "DroidDeck")
             precondition(presentation.icon?.lastPathComponent == "AppIcon60x60@3x.png")
             print("PASS: DroidDeck publisher and actual app icon resolved from the repo")
@@ -159,6 +165,9 @@ struct GitHubReleaseImportTests {
 
         if CommandLine.arguments.contains("--manic") {
             let repo = try Lookup.Repository("https://github.com/Manic-EMU/ManicEMU")
+            let presentation = await Lookup.loadPresentation(repo)
+            precondition(presentation.summary?.localizedCaseInsensitiveContains("emulator") == true)
+            print("PASS: ManicEMU supplies a short repository description")
             let release = try await Lookup.load(repo)
             let names = release.assets.map(\.name)
             precondition(names.count >= 2)
