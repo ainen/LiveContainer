@@ -1075,7 +1075,7 @@ private struct AltStoreSourceSectionView: View {
                                                downloadURL: asset.browser_download_url, size: nil)
         let app = AltStoreSourceApp(name: (asset.name as NSString).deletingPathExtension,
                                     bundleIdentifier: "", developerName: presentation?.publisher,
-                                    subtitle: presentation?.publisher ?? item.github?.owner, description: nil,
+                                    subtitle: presentation?.publisher ?? item.github?.owner, description: presentation?.summary,
                                     iconURL: presentation?.icon, tintColor: nil, screenshots: [],
                                     versions: [version], latestVersion: version, isBeta: false)
         let source = AltStoreSource(name: item.displayName, identifier: nil, subtitle: nil, description: nil,
@@ -1083,7 +1083,7 @@ private struct AltStoreSourceSectionView: View {
                                     website: item.url, apps: [app])
         return LCSourceAppBanner(app: app, source: source, installAction: { _ in onGitHubInstall(asset) },
                                  actionTitle: isUpdate ? "Update".loc : "lc.common.install".loc,
-                                 metadataOverride: metadata)
+                                 metadataOverride: metadata, showsDescription: true)
             .disabled(item.isLoading)
     }
 }
@@ -1094,6 +1094,7 @@ private struct LCSourceAppBanner: View {
     let installAction: (AltStoreSourceApp) -> Void
     var actionTitle = "lc.common.install".loc
     var metadataOverride: String?
+    var showsDescription = false
     
     @AppStorage("dynamicColors") private var dynamicColors = true
     @Environment(\.colorScheme) var colorScheme
@@ -1157,7 +1158,13 @@ private struct LCSourceAppBanner: View {
                         .font(.system(size: 12))
                         .foregroundColor(textColor)
                         .lineLimit(1)
-                    if !subtitleText.isEmpty {
+                    if showsDescription, let description = app.description, !description.isEmpty {
+                        Text(verbatim: description)
+                            .font(.caption2)
+                            .foregroundColor(textColor)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if !subtitleText.isEmpty {
                         Text(subtitleText)
                             .font(.system(size: 11))
                             .foregroundColor(textColor)
@@ -1188,7 +1195,8 @@ private struct LCSourceAppBanner: View {
             .clipShape(Capsule())
         }
         .padding()
-        .frame(height: 88)
+        .frame(minHeight: 88)
+        .frame(height: showsDescription ? nil : 88)
         .background {
             RoundedRectangle(cornerSize: CGSize(width: 22, height: 22))
                 .fill(backgroundColor)
