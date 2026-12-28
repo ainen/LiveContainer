@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.24",
+          "date": "2026-12-28T05:07:10Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-02c9db7.ipa",
+          "size": 3147567,
+          "sha256": "c819e6870437b04f1868ff86cd71374f99034e4fdfe33372bf76d18be85aa66b",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Shortens the optional source switch label to Add to Sources."
+        },
+        {
           "version": "3.8.23",
           "date": "2026-12-28T05:04:54Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-a62bf10.ipa",
