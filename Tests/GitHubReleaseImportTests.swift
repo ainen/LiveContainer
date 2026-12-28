@@ -75,6 +75,9 @@ struct GitHubReleaseImportTests {
 
         let droidDeck = try Lookup.Repository("https://GitHub.com/Droid-Deck/DroidDeck-iOS/releases/")
         precondition(droidDeck.sourceURL.absoluteString == "https://github.com/droid-deck/droiddeck-ios")
+        precondition(droidDeck.displayName(publishedName: "DroidDeck-iOS") == "DroidDeck")
+        precondition(droidDeck.displayName(publishedName: "Studio_Toolkit") == "Studio Toolkit")
+        precondition(droidDeck.displayName(publishedName: nil) == "DroidDeck")
         let receipt = Lookup.Receipt(
             selection: .init(repository: droidDeck.sourceURL.absoluteString, asset: "DroidDeck.ipa",
                              tag: "v0.3.21", publishedAt: Date(timeIntervalSince1970: 100)),
@@ -111,6 +114,7 @@ struct GitHubReleaseImportTests {
             let latest = try await Lookup.load(droidDeck)
             let presentation = await Lookup.loadPresentation(droidDeck)
             precondition(presentation.publisher == "Droid-Deck")
+            precondition(droidDeck.displayName(publishedName: presentation.repositoryName) == "DroidDeck")
             precondition(presentation.icon?.lastPathComponent == "AppIcon60x60@3x.png")
             print("PASS: DroidDeck publisher and actual app icon resolved from the repo")
             let url = URL(string: "https://api.github.com/repos/Droid-Deck/DroidDeck-iOS/releases/tags/v0.3.21")!

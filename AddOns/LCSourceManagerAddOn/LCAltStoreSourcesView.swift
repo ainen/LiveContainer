@@ -136,7 +136,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
         }
         
         var displayName: String {
-            if let github { return github.slug }
+            if let github { return github.displayName(publishedName: githubPresentation?.repositoryName) }
             if let source {
                 return source.name
             }
@@ -708,7 +708,8 @@ struct LCSourcesView: View {
     private func githubAssets(for item: AltStoreSourcesViewModel.SourceItem) -> [GitHubReleaseImport.Asset] {
         guard let release = item.githubRelease else { return [] }
         let query = searchContext.debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if query.isEmpty || item.displayName.localizedCaseInsensitiveContains(query) { return release.assets }
+        if query.isEmpty || item.displayName.localizedCaseInsensitiveContains(query)
+            || item.github?.slug.localizedCaseInsensitiveContains(query) == true { return release.assets }
         return release.assets.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 

@@ -33,6 +33,16 @@ enum GitHubReleaseImport {
 
         var slug: String { "\(owner)/\(name)" }
 
+        func displayName(publishedName: String?) -> String {
+            let title = publishedName ?? name
+            // Keep the developer’s casing; strip a trailing platform qualifier.
+            let clean = title.replacingOccurrences(of: #"[-_. ]+iOS$"#, with: "",
+                                                   options: [.regularExpression, .caseInsensitive])
+                .replacingOccurrences(of: #"[-_]+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.isEmpty ? title : clean
+        }
+
         var sourceURL: URL { URL(string: "https://github.com/\(slug.lowercased())")! }
 
         var request: URLRequest {
@@ -56,6 +66,7 @@ enum GitHubReleaseImport {
     }
 
     struct Presentation: Hashable {
+        let repositoryName: String?
         let icon: URL?
         let publisher: String?
     }
@@ -65,6 +76,7 @@ enum GitHubReleaseImport {
             let login: String
             let avatar_url: URL?
         }
+        let name: String
         let owner: Owner
     }
 
@@ -90,7 +102,7 @@ enum GitHubReleaseImport {
         let avatar = repo?.owner.avatar_url.flatMap { url in
             url.scheme == "https" && url.host == "avatars.githubusercontent.com" ? url : nil
         }
-        return Presentation(icon: appIcon ?? avatar, publisher: repo?.owner.login)
+        return Presentation(repositoryName: repo?.name, icon: appIcon ?? avatar, publisher: repo?.owner.login)
     }
 
     private static func metadata<T: Decodable>(_ type: T.Type, from url: URL, session: URLSession) async -> T? {
