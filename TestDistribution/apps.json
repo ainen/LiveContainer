@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.27",
+          "date": "2026-12-28T05:21:08Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-7d79636.ipa",
+          "size": 3167365,
+          "sha256": "e62af3366f52c5e59796ea29e722260328fff189e513bfe96935efc9cf712b2c",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Adds a dedicated Git Sources settings section, dismisses the keyboard after saving a token, and confirms token removal."
+        },
+        {
           "version": "3.8.26",
           "date": "2026-12-28T05:14:40Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-7e3d2fc.ipa",
