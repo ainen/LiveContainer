@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.29",
+          "date": "2026-12-28T05:32:12Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-a968737.ipa",
+          "size": 3183083,
+          "sha256": "bb0411a6c851e01041c256aa7a80c70e3b1a16db6c47e26deb25a6ce94704a77",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Hardens IPA unpacking and improves token entry with a native Paste control, keyboard-aware scrolling, and Keychain status refresh."
+        },
+        {
           "version": "3.8.28",
           "date": "2026-12-28T05:27:40Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-ccd730b.ipa",
