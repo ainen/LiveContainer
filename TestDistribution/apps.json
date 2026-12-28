@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.37",
+          "date": "2026-12-28T20:15:38Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-032ef9a.ipa",
+          "size": 3268519,
+          "sha256": "0caa280334b6534572003e237ac5bc141f306b1be2b19a205af2e1167fe9aaee",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Makes update notices easier to see and recognizes when only the version changes in the IPA filename."
+        },
+        {
           "version": "3.8.36",
           "date": "2026-12-28T20:07:28Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-860624a.ipa",

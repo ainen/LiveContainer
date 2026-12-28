@@ -54,6 +54,29 @@ struct GitReleaseImportTests {
         precondition(Lookup.Receipt.compareVersions("v1.2.10", "1.2.9") == .orderedDescending)
         precondition(Lookup.Receipt.compareVersions("v1.2", "1.2.0") == .orderedSame)
         precondition(Lookup.Receipt.compareVersions("some-tag", "1.2") == nil)
+        func manicAsset(_ filename: String) -> Lookup.Asset {
+            .init(name: filename, state: "uploaded",
+                  browser_download_url: URL(string: "https://github.com/Manic-EMU/ManicEMU/releases/download/v2.1.0/" + filename)!)
+        }
+        let phone = manicAsset("ManicEMU.v2.1.0.SideloadJIT.ipa")
+        let watch = manicAsset("ManicEMU.v2.1.0.SideloadJIT.WithWatchOS.ipa")
+        let tv = manicAsset("ManicEMUTV.v2.1.0.SideloadJIT.ipa")
+        let manic = Lookup.Release(tag_name: "v2.1.0", draft: false, prerelease: false,
+                                  assets: [phone, watch, tv], published_at: Date())
+        let manicSelection = Lookup.Selection(repository: "https://github.com/manic-emu/manicemu",
+                                 asset: "ManicEMU.v2.0.2.SideloadJIT.ipa", tag: "v2.0.2", publishedAt: nil)
+        let manicReceipt = Lookup.Receipt(selection: manicSelection, bundleIdentifier: "test.manic", installedVersion: "2.0.2")
+        let manicInstalled = installed("2.0.2", id: "test.manic")
+        precondition(manicReceipt.isUpdate(manic, asset: phone, installed: manicInstalled))
+        precondition(!manicReceipt.isUpdate(manic, asset: watch, installed: manicInstalled))
+        precondition(!manicReceipt.isUpdate(manic, asset: tv, installed: manicInstalled))
+        precondition(!manicReceipt.isUpdate(manic, asset: phone, installed: installed("2.1.0", id: "test.manic")))
+        let formatDuplicate = manicAsset("ManicEMU.2.1.0.SideloadJIT.ipa")
+        let ambiguous = Lookup.Release(tag_name: "v2.1.0", draft: false, prerelease: false,
+                                       assets: [phone, formatDuplicate], published_at: Date())
+        precondition(manicReceipt.matchingAsset(in: ambiguous) == nil)
+        precondition(!manicReceipt.matchesVariant(filename: "ManicEMU.v2.1.0.1.SideloadJIT.ipa", tag: "v2.1.0"))
+        precondition(manicReceipt.matchesVariant(filename: phone.name, tag: "v2.1.0"))
         print("Direct Git IPA tracking and installed-version comparison passed")
         let releasesPage = try Lookup.Repository("https://github.com/Example/Project/releases")
         precondition(releasesPage.slug == repo.slug)

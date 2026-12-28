@@ -59,11 +59,42 @@ extension GitReleaseImport {
         var installedVersion: String? = nil
 
         func isUpdate(_ release: Release, asset: Asset) -> Bool {
-            releaseUpdate(release, asset: asset)
+            selection.asset == asset.name && isNewerRelease(release)
+        }
+
+        func matchingAsset(in release: Release) -> Asset? {
+            if let exact = release.assets.first(where: { $0.name == selection.asset }) { return exact }
+            let matches = release.assets.filter { asset in
+                matchesVariant(filename: asset.name, tag: release.tag_name)
+            }
+            return matches.count == 1 ? matches.first : nil
+        }
+
+        func matchesVariant(filename: String, tag: String) -> Bool {
+            if selection.asset == filename { return true }
+            let previousTag = selection.tag.isEmpty ? installedVersion ?? "" : selection.tag
+            guard let previous = Self.versionedFilenameKey(selection.asset, tag: previousTag),
+                  let next = Self.versionedFilenameKey(filename, tag: tag) else { return false }
+            return previous == next
+        }
+
+        private static func versionedFilenameKey(_ filename: String, tag: String) -> [String]? {
+            // Compare only the release's numeric token, not vendor names or
+            // variant suffixes. Never assume single-file releases are the same app.
+            let version = tag.lowercased().hasPrefix("v") ? String(tag.dropFirst()) : tag
+            guard version.range(of: #"^[0-9]+(?:\.[0-9]+){1,3}$"#, options: .regularExpression) != nil else { return nil }
+            let escaped = NSRegularExpression.escapedPattern(for: version)
+            let pattern = #"(?<![A-Za-z0-9])(?<![0-9]\.)(?:[vV])?"# + escaped + #"(?![A-Za-z0-9]|\.[0-9])"#
+            guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
+            let matches = expression.matches(in: filename, range: NSRange(filename.startIndex..., in: filename))
+            guard matches.count == 1, let range = Range(matches[0].range, in: filename) else { return nil }
+            // Keep both sides and the separator placement intact. A Watch or
+            // tvOS variant must not take over an iPhone install.
+            return [String(filename[..<range.lowerBound]), String(filename[range.upperBound...])]
         }
 
         func isUpdate(_ release: Release, asset: Asset, installed: InstalledApp?) -> Bool {
-            guard let installed, installed.id == bundleIdentifier, selection.asset == asset.name else { return false }
+            guard let installed, installed.id == bundleIdentifier, matchingAsset(in: release) == asset else { return false }
             // Only compare versions if this source's tags agree with its known
             // packaged version, or the user linked an untracked install.
             let comparable = selection.tag.isEmpty || installedVersion == nil
@@ -71,7 +102,7 @@ extension GitReleaseImport {
             if comparable, let checked = Self.compareVersions(release.tag_name, installed.version) {
                 return checked == .orderedDescending
             }
-            return installedVersion == installed.version && releaseUpdate(release, asset: asset)
+            return installedVersion == installed.version && isNewerRelease(release)
         }
 
         static func compareVersions(_ tag: String, _ installed: String) -> ComparisonResult? {
@@ -91,8 +122,8 @@ extension GitReleaseImport {
             return a.lexicographicallyPrecedes(b) ? .orderedAscending : .orderedDescending
         }
 
-        private func releaseUpdate(_ release: Release, asset: Asset) -> Bool {
-            guard selection.asset == asset.name, selection.tag != release.tag_name,
+        private func isNewerRelease(_ release: Release) -> Bool {
+            guard selection.tag != release.tag_name,
                   let previous = selection.publishedAt, let latest = release.published_at else { return false }
             return latest > previous
         }
@@ -121,7 +152,8 @@ extension GitReleaseImport {
 
     static func expectedBundle(for selection: Selection, defaults: UserDefaults = .standard) -> String? {
         let entries = receipts(from: defaults.data(forKey: receiptsKey) ?? Data())
-        guard let prior = entries[selection.repository], prior.selection.asset == selection.asset else { return nil }
+        guard let prior = entries[selection.repository],
+              prior.matchesVariant(filename: selection.asset, tag: selection.tag) else { return nil }
         return prior.bundleIdentifier
     }
 }

@@ -1037,9 +1037,15 @@ private struct AltStoreSourceSectionView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                     if item.error == nil, release.assets.contains(where: { gitReceipt?.isUpdate(release, asset: $0, installed: installedGitApp) == true }) {
-                        Text("Update available", comment: "Status shown under a source with a newer release")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.secondary)
+                        Label {
+                            Text("Update available", comment: "Status shown under a source with a newer release")
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "arrow.down.circle")
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
+                        }
+                        .font(.subheadline.weight(.semibold))
                     }
                 }
                 .font(.footnote)
@@ -1078,7 +1084,7 @@ private struct AltStoreSourceSectionView: View {
                                 .font(.footnote)
                         }
                     }
-                    if let receipt = gitReceipt, !release.assets.contains(where: { $0.name == receipt.selection.asset }) {
+                    if let receipt = gitReceipt, receipt.matchingAsset(in: release) == nil {
                         Text("The previous IPA filename isn’t in this release. Choose a variant to continue tracking.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -1117,7 +1123,7 @@ private struct AltStoreSourceSectionView: View {
 
     private func gitBanner(asset: GitReleaseImport.Asset, release: GitReleaseImport.Release) -> some View {
         let presentation = item.gitPresentation
-        let installed = gitReceipt?.selection.asset == asset.name ? installedGitApp?.version : nil
+        let installed = gitReceipt?.matchingAsset(in: release) == asset ? installedGitApp?.version : nil
         let isUpdate = gitReceipt?.isUpdate(release, asset: asset, installed: installedGitApp) == true
         let metadata = installed.map { "Latest \(release.tag_name) • Installed \($0)" } ?? "Latest \(release.tag_name)"
         let version = AltStoreSourceAppVersion(version: release.tag_name, buildVersion: nil,
