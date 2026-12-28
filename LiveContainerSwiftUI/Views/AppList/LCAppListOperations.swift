@@ -299,7 +299,9 @@ extension LCAppListViewController {
         } catch GitHubReleaseImport.LookupError.notFound {
             showError("lc.appList.github.notFound".loc)
         } catch GitHubReleaseImport.LookupError.rateLimited {
-            showError("lc.appList.github.rateLimited".loc)
+            showError("GitHub rate limit reached. Try again later or add a token in Settings → GitHub Token.".loc)
+        } catch GitHubReleaseImport.LookupError.unauthorized {
+            showError("GitHub rejected the token. Replace or remove it in Settings → GitHub Token.".loc)
         } catch GitHubReleaseImport.LookupError.noIPA {
             showError("lc.appList.github.noIPA".loc)
         } catch {

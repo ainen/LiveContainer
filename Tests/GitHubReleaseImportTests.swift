@@ -73,6 +73,25 @@ struct GitHubReleaseImportTests {
         try expectError(.unavailable, Data(), response(503))
         print("PASS: repository parsing, release filtering, and eight error cases")
 
+        let fakeToken = "github_pat_TEST_NOT_A_REAL_TOKEN_abc123"
+        precondition(GitHubTokenStore.normalized(" \(fakeToken)\n") == fakeToken)
+        precondition(GitHubTokenStore.normalized("github_pat_x\nFake-Header: x") == nil)
+        precondition(GitHubTokenStore.normalized("ghp_TEST_NOT_A_REAL_TOKEN_abc123") == nil)
+        let authenticated = GitHubAPI.authorized(repo.request, token: fakeToken)
+        precondition(authenticated.value(forHTTPHeaderField: "Authorization") == "Bearer \(fakeToken)")
+        precondition(GitHubAPI.authorized(repo.request, token: nil).value(forHTTPHeaderField: "Authorization") == nil)
+        for address in ["https://github.com/Example/Project/releases/download/v1/Base.ipa",
+                        "https://raw.githubusercontent.com/Example/Project/main/icon.png",
+                        "https://avatars.githubusercontent.com/u/123",
+                        "https://api.github.com.evil.test/x", "http://api.github.com/repos/Example/Project",
+                        "https://user@api.github.com/x", "https://api.github.com:444/x"] {
+            let request = URLRequest(url: URL(string: address)!)
+            precondition(!GitHubAPI.isAPI(request.url))
+            precondition(GitHubAPI.authorized(request, token: fakeToken).value(forHTTPHeaderField: "Authorization") == nil)
+        }
+        try expectError(.unauthorized, Data(), response(401))
+        print("PASS: optional fine-grained token, API-only headers and redirect allowlist, unauthorized handling")
+
         let droidDeck = try Lookup.Repository("https://GitHub.com/Droid-Deck/DroidDeck-iOS/releases/")
         precondition(droidDeck.sourceURL.absoluteString == "https://github.com/droid-deck/droiddeck-ios")
         precondition(droidDeck.displayName(publishedName: "DroidDeck-iOS") == "DroidDeck")

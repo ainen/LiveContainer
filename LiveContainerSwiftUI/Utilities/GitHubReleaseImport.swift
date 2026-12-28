@@ -1,8 +1,9 @@
 import Foundation
+import Security
 
 enum GitHubReleaseImport {
     enum LookupError: Error {
-        case invalidRepository, notFound, rateLimited, unavailable, noIPA
+        case invalidRepository, notFound, rateLimited, unauthorized, unavailable, noIPA
     }
 
     struct Repository {
@@ -86,7 +87,7 @@ enum GitHubReleaseImport {
     }
 
     // Metadata is optional and never blocks loading the release or changing sources.
-    static func loadPresentation(_ repository: Repository, session: URLSession = .shared) async -> Presentation {
+    static func loadPresentation(_ repository: Repository, session: URLSession = GitHubAPI.session) async -> Presentation {
         let api = URL(string: "https://api.github.com/repos/\(repository.slug)")!
         async let details = metadata(RepositoryDetails.self, from: api, session: session)
         async let files = metadata([RepositoryFile].self, from: api.appendingPathComponent("contents/app"), session: session)
@@ -108,7 +109,7 @@ enum GitHubReleaseImport {
     private static func metadata<T: Decodable>(_ type: T.Type, from url: URL, session: URLSession) async -> T? {
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await GitHubAPI.data(for: request, session: session),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
@@ -186,8 +187,8 @@ enum GitHubReleaseImport {
         return prior.bundleIdentifier
     }
 
-    static func load(_ repository: Repository, session: URLSession = .shared) async throws -> Release {
-        let (data, response) = try await session.data(for: repository.request)
+    static func load(_ repository: Repository, session: URLSession = GitHubAPI.session) async throws -> Release {
+        let (data, response) = try await GitHubAPI.data(for: repository.request, session: session)
         guard let http = response as? HTTPURLResponse else { throw LookupError.unavailable }
         return try decode(data, response: http, repository: repository)
     }
@@ -195,6 +196,7 @@ enum GitHubReleaseImport {
     static func decode(_ data: Data, response: HTTPURLResponse, repository: Repository) throws -> Release {
         switch response.statusCode {
         case 200: break
+        case 401: throw LookupError.unauthorized
         case 404: throw LookupError.notFound
         case 429: throw LookupError.rateLimited
         case 403 where response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
@@ -220,5 +222,96 @@ enum GitHubReleaseImport {
         }
         guard !assets.isEmpty else { throw LookupError.noIPA }
         return Release(tag_name: release.tag_name, draft: false, prerelease: false, assets: assets, published_at: release.published_at)
+    }
+}
+
+enum GitHubTokenStore {
+    static let createURL = URL(string: "https://github.com/settings/personal-access-tokens/new")!
+
+    enum StorageError: Error { case invalid, keychain }
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "com.kdt.livecontainer.github-api",
+         kSecAttrAccount as String: "fine-grained-token"]
+    }
+
+    static func normalized(_ value: String) -> String? {
+        let token = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard token.hasPrefix("github_pat_"), (24...512).contains(token.utf8.count),
+              token.utf8.allSatisfy({
+                  (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 95
+              }) else { return nil }
+        return token
+    }
+
+    static func read() -> String? {
+        var item = query
+        item[kSecReturnData as String] = true
+        item[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(item as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8).flatMap(normalized)
+    }
+
+    static func save(_ input: String) throws {
+        guard let token = normalized(input) else { throw StorageError.invalid }
+        let value = Data(token.utf8)
+        var item = query
+        item[kSecValueData as String] = value
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(item as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let changes = [kSecValueData as String: value]
+            guard SecItemUpdate(query as CFDictionary, changes as CFDictionary) == errSecSuccess else {
+                throw StorageError.keychain
+            }
+        } else if status != errSecSuccess {
+            throw StorageError.keychain
+        }
+    }
+
+    static func remove() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw StorageError.keychain }
+    }
+}
+
+enum GitHubAPI {
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    static func isAPI(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return url.scheme?.lowercased() == "https" && url.host?.lowercased() == "api.github.com"
+            && url.port == nil && url.user == nil && url.password == nil
+    }
+
+    static func authorized(_ request: URLRequest, token: String?) -> URLRequest {
+        var request = request
+        request.setValue(nil, forHTTPHeaderField: "Authorization")
+        if isAPI(request.url), let token = token.flatMap(GitHubTokenStore.normalized) {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    static func data(for request: URLRequest, session: URLSession) async throws -> (Data, URLResponse) {
+        guard isAPI(request.url) else { throw GitHubReleaseImport.LookupError.unavailable }
+        let secured = authorized(request, token: GitHubTokenStore.read())
+        return try await session.data(for: secured, delegate: APIRedirectGuard())
+    }
+
+    final class APIRedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(GitHubAPI.isAPI(request.url) ? request : nil)
+        }
     }
 }

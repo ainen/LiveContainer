@@ -282,7 +282,8 @@ final class AltStoreSourcesViewModel: ObservableObject {
         switch error {
         case GitHubReleaseImport.LookupError.notFound: "lc.appList.github.notFound".loc
         case GitHubReleaseImport.LookupError.noIPA: "lc.appList.github.noIPA".loc
-        case GitHubReleaseImport.LookupError.rateLimited: "lc.appList.github.rateLimited".loc
+        case GitHubReleaseImport.LookupError.rateLimited: "GitHub rate limit reached. Try again later or add a token in Settings → GitHub Token.".loc
+        case GitHubReleaseImport.LookupError.unauthorized: "GitHub rejected the token. Replace or remove it in Settings → GitHub Token.".loc
         default: "lc.appList.github.unavailable".loc
         }
     }
