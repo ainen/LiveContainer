@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.33",
+          "date": "2026-12-28T05:46:25Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-f1fafb1.ipa",
+          "size": 3217845,
+          "sha256": "55fd92481fa2e5e008c760aa76059b8d61558fab6fbcf8e0a331c8fb890b9d5c",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Shows the GitHub and GitLab names consistently in Install from URL."
+        },
+        {
           "version": "3.8.32",
           "date": "2026-12-28T05:42:45Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-c6af294.ipa",
