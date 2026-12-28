@@ -55,7 +55,7 @@ struct GitHubIPAPicker: View {
                         Label("Already in Sources", systemImage: "checkmark")
                             .foregroundStyle(.secondary)
                     } else {
-                        Toggle("Also add to Sources", isOn: $addToSources)
+                        Toggle("Add to Sources", isOn: $addToSources)
                     }
                 }
             }
