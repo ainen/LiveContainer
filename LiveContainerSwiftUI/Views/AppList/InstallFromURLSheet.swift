@@ -51,7 +51,7 @@ struct InstallFromURLSheet: View {
                         .onChange(of: address) { _ in errorMessage = nil }
                         .onSubmit(primaryAction)
                 } footer: {
-                    Text("Paste a direct IPA link or a public GitHub or GitLab.com repo URL.")
+                    Text("Paste a direct IPA link or a public repo URL from GitHub or GitLab.")
                 }
             }
             if lookup != nil {
