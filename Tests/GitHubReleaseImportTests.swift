@@ -7,6 +7,18 @@ struct GitHubReleaseImportTests {
         let repo = try Lookup.Repository(" https://github.com/Example/Project.git/\n")
         precondition(repo.slug == "Example/Project")
         precondition(repo.request.url?.absoluteString == "https://api.github.com/repos/Example/Project/releases/latest")
+        if case .repository = Lookup.installTarget(for: "https://github.com/Example/Project") {} else {
+            fatalError("Install from URL did not recognize a GitHub repository")
+        }
+        if case .manifest = Lookup.installTarget(for: "itms-services://?action=download-manifest") {} else {
+            fatalError("Existing manifest install changed")
+        }
+        for url in ["https://github.com/Example/Project/releases/download/v1/App.ipa",
+                    "https://example.com/app.ipa", "file:///tmp/app.ipa"] {
+            if case .direct = Lookup.installTarget(for: url) {} else {
+                fatalError("Existing direct install changed: \(url)")
+            }
+        }
         let releasesPage = try Lookup.Repository("https://github.com/Example/Project/releases")
         precondition(releasesPage.slug == repo.slug)
 
@@ -97,6 +109,10 @@ struct GitHubReleaseImportTests {
 
         if CommandLine.arguments.contains("--droiddeck") {
             let latest = try await Lookup.load(droidDeck)
+            let presentation = await Lookup.loadPresentation(droidDeck)
+            precondition(presentation.publisher == "Droid-Deck")
+            precondition(presentation.icon?.lastPathComponent == "AppIcon60x60@3x.png")
+            print("PASS: DroidDeck publisher and actual app icon resolved from the repo")
             let url = URL(string: "https://api.github.com/repos/Droid-Deck/DroidDeck-iOS/releases/tags/v0.3.21")!
             let (priorData, priorResponse) = try await URLSession.shared.data(from: url)
             let prior = try Lookup.decode(priorData, response: priorResponse as! HTTPURLResponse, repository: droidDeck)

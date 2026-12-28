@@ -1,6 +1,6 @@
 # GitHub release import smoke test
 
-On an installed build, open **My Apps → + → Add from GitHub**. Enter
+On an installed build, open **My Apps → + → Install from URL**. Enter
 `https://github.com/LiveContainer/LiveContainer`. Confirm the picker shows the
 repo, latest stable release tag, and multiple IPA names. Cancel and verify
 nothing downloads. To exercise an actual install, repeat with a public repo
@@ -25,7 +25,7 @@ prerelease selection or source building is included.
 
 1. Use **Sources → +** and add the public repository
    `https://github.com/Droid-Deck/DroidDeck-iOS`. It should show the latest tag
-   and, when expanded, the `DroidDeck.ipa` variant.
+   and, when expanded, a DroidDeck card with the app icon and the standard Sources install button.
 2. Force-quit and reopen LiveContainer. The source should still be listed.
 3. Install from the source to establish the tracked version. Canceling the
    importer must not mark the release installed. An IPA imported by the original

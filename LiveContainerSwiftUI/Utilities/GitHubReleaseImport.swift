@@ -45,6 +45,62 @@ enum GitHubReleaseImport {
         }
     }
 
+    enum InstallTarget {
+        case repository(Repository), manifest, direct
+    }
+
+    static func installTarget(for address: String) -> InstallTarget {
+        if let repository = try? Repository(address) { return .repository(repository) }
+        if URLComponents(string: address)?.scheme?.lowercased() == "itms-services" { return .manifest }
+        return .direct
+    }
+
+    struct Presentation: Hashable {
+        let icon: URL?
+        let publisher: String?
+    }
+
+    private struct RepositoryDetails: Decodable {
+        struct Owner: Decodable {
+            let login: String
+            let avatar_url: URL?
+        }
+        let owner: Owner
+    }
+
+    private struct RepositoryFile: Decodable {
+        let name: String
+        let download_url: URL?
+    }
+
+    // Metadata is optional and never blocks loading the release or changing sources.
+    static func loadPresentation(_ repository: Repository, session: URLSession = .shared) async -> Presentation {
+        let api = URL(string: "https://api.github.com/repos/\(repository.slug)")!
+        async let details = metadata(RepositoryDetails.self, from: api, session: session)
+        async let files = metadata([RepositoryFile].self, from: api.appendingPathComponent("contents/app"), session: session)
+        let (repo, entries) = await (details, files)
+        let names = ["AppIcon60x60@3x.png", "AppIcon60x60@2x.png", "AppIcon.png", "icon.png"]
+        let prefix = "/\(repository.slug.lowercased())/"
+        let appIcon = names.lazy.compactMap { name in
+            entries?.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.download_url
+        }.first { url in
+            url.scheme == "https" && url.host == "raw.githubusercontent.com"
+                && url.path.lowercased().hasPrefix(prefix)
+        }
+        let avatar = repo?.owner.avatar_url.flatMap { url in
+            url.scheme == "https" && url.host == "avatars.githubusercontent.com" ? url : nil
+        }
+        return Presentation(icon: appIcon ?? avatar, publisher: repo?.owner.login)
+    }
+
+    private static func metadata<T: Decodable>(_ type: T.Type, from url: URL, session: URLSession) async -> T? {
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
     struct Asset: Decodable, Hashable {
         let name: String
         let state: String

@@ -205,9 +205,6 @@ final class LCAppListViewController: UIViewController, LCAppModelDelegate, UISea
                     },
                     UIAction(title: "lc.appList.installFromUrl".loc, image: UIImage(systemName: "link.badge.plus")) { [weak self] _ in
                         Task { await self?.startInstallFromUrl() }
-                    },
-                    UIAction(title: "lc.appList.github.import".loc, image: UIImage(systemName: "shippingbox")) { [weak self] _ in
-                        Task { await self?.startInstallFromGitHub() }
                     }
                 ])
                 left.append(UIBarButtonItem(systemItem: .add, menu: menu))

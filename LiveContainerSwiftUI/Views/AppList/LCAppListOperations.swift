@@ -260,25 +260,25 @@ extension LCAppListViewController {
     }
 
     func startInstallFromUrl() async {
-        guard let installUrlStr = await askForURL(title: "lc.appList.installUrlInputTip".loc, placeholder: "https://"), installUrlStr.count > 0 else {
-            return
+        guard !installing,
+              let input = await askForURL(title: "lc.appList.installUrlInputTip".loc,
+                                          placeholder: "https://"),
+              !installing else { return }
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return }
+
+        switch GitHubReleaseImport.installTarget(for: address) {
+        case .repository(let repository):
+            await installFromGitHub(repository)
+        case .manifest:
+            await installFromPlist(urlStr: address)
+        case .direct:
+            await installFromUrl(urlStr: address)
         }
-        if let url = URL(string:installUrlStr), url.scheme?.lowercased() == "itms-services" {
-            await installFromPlist(urlStr: installUrlStr)
-            return
-        }
-        await installFromUrl(urlStr: installUrlStr)
     }
 
-    func startInstallFromGitHub() async {
-        guard !installing,
-              let input = await askForURL(title: "lc.appList.github.repository".loc,
-                                          placeholder: "https://github.com/owner/repo"),
-              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !installing else { return }
-
+    private func installFromGitHub(_ repository: GitHubReleaseImport.Repository) async {
         do {
-            let repository = try GitHubReleaseImport.Repository(input)
             let release = try await lookupGitHubRelease(repository)
             let alert = UIAlertController(title: "lc.appList.github.chooseIPA".loc,
                                           message: "\(repository.slug) · \(release.tag_name)",
@@ -286,8 +286,6 @@ extension LCAppListViewController {
             let choices = release.assets.map { ($0.name, UIAlertAction.Style.default, $0.browser_download_url) }
             guard let url = await choose(alert, choices: choices) else { return }
             await installFromUrl(urlStr: url.absoluteString)
-        } catch GitHubReleaseImport.LookupError.invalidRepository {
-            showError("lc.appList.github.invalidRepository".loc)
         } catch GitHubReleaseImport.LookupError.notFound {
             showError("lc.appList.github.notFound".loc)
         } catch GitHubReleaseImport.LookupError.rateLimited {

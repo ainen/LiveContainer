@@ -122,6 +122,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
         var isLoading: Bool
         var error: String?
         var githubRelease: GitHubReleaseImport.Release?
+        var githubPresentation: GitHubReleaseImport.Presentation?
         var github: GitHubReleaseImport.Repository? {
             try? GitHubReleaseImport.Repository(url.absoluteString)
         }
@@ -146,6 +147,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
         }
         
         var primaryIconURL: URL? {
+            if let githubPresentation { return githubPresentation.icon }
             if let icon = source?.iconURL {
                 return icon
             }
@@ -233,6 +235,12 @@ final class AltStoreSourcesViewModel: ObservableObject {
                 if let i = sources.firstIndex(where: { $0.url == url }) {
                     sources[i].githubRelease = release
                     sources[i].isLoading = false
+                    if sources[i].githubPresentation == nil {
+                        let presentation = await GitHubReleaseImport.loadPresentation(github)
+                        if let current = sources.firstIndex(where: { $0.url == url }) {
+                            sources[current].githubPresentation = presentation
+                        }
+                    }
                 }
             } catch {
                 if let i = sources.firstIndex(where: { $0.url == url }) {
@@ -580,6 +588,7 @@ struct LCSourcesView: View {
                                     onInstall: install(app:),
                                     githubReceipt: GitHubReleaseImport.receipts(from: githubReceipts)[item.url.absoluteString],
                                     onGitHubInstall: { asset in installGitHubAsset(asset, from: item) },
+                                    filteredGitHubAssets: githubAssets(for: item),
                                     onRemove: { sourcePendingRemoval = item },
                                     toggleExpanded: { toggleExpansion(for: item.id) }
                                 )
@@ -692,10 +701,17 @@ struct LCSourcesView: View {
     
     private var totalFilteredAppCount: Int {
         viewModel.sources.reduce(0) { partialResult, item in
-            partialResult + (item.github == nil ? filteredApps(for: item).count : 1)
+            partialResult + filteredApps(for: item).count + githubAssets(for: item).count
         }
     }
     
+    private func githubAssets(for item: AltStoreSourcesViewModel.SourceItem) -> [GitHubReleaseImport.Asset] {
+        guard let release = item.githubRelease else { return [] }
+        let query = searchContext.debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty || item.displayName.localizedCaseInsensitiveContains(query) { return release.assets }
+        return release.assets.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
     private func filteredApps(for item: AltStoreSourcesViewModel.SourceItem) -> [AltStoreSourceApp] {
         guard let source = item.source else { return [] }
         let query = searchContext.debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -928,6 +944,7 @@ private struct AltStoreSourceSectionView: View {
     let onInstall: (AltStoreSourceApp) -> Void
     let githubReceipt: GitHubReleaseImport.Receipt?
     let onGitHubInstall: (GitHubReleaseImport.Asset) -> Void
+    let filteredGitHubAssets: [GitHubReleaseImport.Asset]
     let onRemove: () -> Void
     let toggleExpanded: () -> Void
     
@@ -997,28 +1014,20 @@ private struct AltStoreSourceSectionView: View {
                     RoundedRectangle(cornerRadius: 18)
                         .fill(Color(uiColor: UIColor.secondarySystemBackground))
                 )
-            } else if let release = item.githubRelease, isExpanded {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let receipt = githubReceipt {
-                        Text("Last installed from this source: \(receipt.selection.tag) · \(receipt.selection.asset)")
+            } else if let release = item.githubRelease, isExpanded || isFiltering {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(filteredGitHubAssets.prefix(50), id: \.name) { asset in
+                        githubBanner(asset: asset, release: release)
+                    }
+                    if let receipt = githubReceipt, !release.assets.contains(where: { $0.name == receipt.selection.asset }) {
+                        Text("The previous IPA filename isn’t in this release. Choose a variant to continue tracking.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        if !release.assets.contains(where: { $0.name == receipt.selection.asset }) {
-                            Text("The previous IPA filename isn’t in this release. Choose a variant to continue tracking.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
                     }
-                    ForEach(release.assets, id: \.name) { asset in
-                        HStack {
-                            Text(asset.name)
-                                .lineLimit(2)
-                            Spacer()
-                            let isUpdate = githubReceipt?.isUpdate(release, asset: asset) == true
-                            Button(isUpdate ? "Update" : "Install") { onGitHubInstall(asset) }
-                                .buttonStyle(.bordered)
-                                .disabled(item.isLoading)
-                        }
+                    if filteredGitHubAssets.isEmpty {
+                        Text("lc.sources.section.noApps".loc)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
             } else if let source = item.source, isExpanded || isFiltering {
@@ -1046,12 +1055,36 @@ private struct AltStoreSourceSectionView: View {
             }
         }
     }
+
+    private func githubBanner(asset: GitHubReleaseImport.Asset, release: GitHubReleaseImport.Release) -> some View {
+        let presentation = item.githubPresentation
+        let installed = githubReceipt?.selection.asset == asset.name ? githubReceipt?.selection.tag : nil
+        let isUpdate = githubReceipt?.isUpdate(release, asset: asset) == true
+        let metadata = installed.map { "\(release.tag_name) • Installed \($0)" } ?? release.tag_name
+        let version = AltStoreSourceAppVersion(version: release.tag_name, buildVersion: nil,
+                                               releaseDate: release.published_at, localizedDescription: nil,
+                                               downloadURL: asset.browser_download_url, size: nil)
+        let app = AltStoreSourceApp(name: (asset.name as NSString).deletingPathExtension,
+                                    bundleIdentifier: "", developerName: presentation?.publisher,
+                                    subtitle: presentation?.publisher ?? item.github?.owner, description: nil,
+                                    iconURL: presentation?.icon, tintColor: nil, screenshots: [],
+                                    versions: [version], latestVersion: version, isBeta: false)
+        let source = AltStoreSource(name: item.displayName, identifier: nil, subtitle: nil, description: nil,
+                                    iconURL: presentation?.icon, headerURL: nil, tintColor: nil,
+                                    website: item.url, apps: [app])
+        return LCSourceAppBanner(app: app, source: source, installAction: { _ in onGitHubInstall(asset) },
+                                 actionTitle: isUpdate ? "Update".loc : "lc.common.install".loc,
+                                 metadataOverride: metadata)
+            .disabled(item.isLoading)
+    }
 }
 
 private struct LCSourceAppBanner: View {
     let app: AltStoreSourceApp
     let source: AltStoreSource
     let installAction: (AltStoreSourceApp) -> Void
+    var actionTitle = "lc.common.install".loc
+    var metadataOverride: String?
     
     @AppStorage("dynamicColors") private var dynamicColors = true
     @Environment(\.colorScheme) var colorScheme
@@ -1072,6 +1105,7 @@ private struct LCSourceAppBanner: View {
     }
     
     private var metadataText: String {
+        if let metadataOverride { return metadataOverride }
         guard let latest = app.latestVersion else {
             return app.bundleIdentifier
         }
@@ -1127,7 +1161,7 @@ private struct LCSourceAppBanner: View {
             Button {
                 installAction(app)
             } label: {
-                Text("lc.common.install".loc)
+                Text(actionTitle)
                     .bold()
                     .foregroundColor(.white)
                     .lineLimit(1)
