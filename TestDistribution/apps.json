@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.38",
+          "date": "2026-12-28T20:37:49Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-e1addab.ipa",
+          "size": 3270016,
+          "sha256": "cbb4af4f41b1ad08677b9071af50119cd0096031d66057ac3d012782c4157e5d",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Refactored Git-source review branch e1addab, with the separate SDK compatibility fix for this build. SHA-256 and bundle-ID checks remain; uses the upstream IPA unpacker."
+        },
+        {
           "version": "3.8.37",
           "date": "2026-12-28T20:15:38Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-032ef9a.ipa",

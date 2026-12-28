@@ -2,9 +2,10 @@
 
 Paste a public GitHub or GitLab repository URL in **Apps → + → Install from URL**
 for a one-time import, or in **Sources → +** to track it. The picker shows IPA
-assets from the provider's latest applicable release. Nothing installs or
-updates automatically. Direct IPA links, manifests and AltStore JSON sources
-still use their existing entry points.
+assets from the provider's latest applicable release. Supported direct Git
+release asset URLs also offer to save the repository. Nothing installs or
+updates automatically. Other direct IPA links, manifests and AltStore JSON
+sources still use their existing entry points.
 
 ## Maintainer notes
 
@@ -18,19 +19,34 @@ still use their existing entry points.
   do not receive these credentials. Private repos and self-hosted GitLab are
   outside this feature's scope.
 - `GitReleaseSources` stores canonical source URLs and receipts using the
-  existing defaults keys. Receipts are recorded only after a successful install.
-  Update badges compare release dates for the exact asset filename; if the
-  publisher renames an asset, choose the intended variant manually.
+  existing defaults keys. A signed source install records the bundle identifier
+  and the packaged version. An app installed from Files can be linked explicitly.
+  The Sources add-on requests the current visible Apps snapshot; removed,
+  hidden, and ambiguous duplicate installs do not produce update claims.
+- For updates, prefer an exact filename. Otherwise match exactly one asset
+  whose filename differs only by the release's numeric version token. The rest
+  of the filename remains exact, including variant suffixes. Compare the
+  current bundle version to a compatible numeric release tag; fall back to
+  publication order only when the recorded installed version still matches.
+  An unrecognizable filename or ambiguous variant requires explicit selection.
 - `InstallContext` carries digest and optional receipt metadata from Apps or
   the Sources add-on. Keep it encoded across the add-on boundary; passing a
   Swift struct compiled into both modules would not be type-compatible.
 - `IPAIntegrity` compares the published SHA-256 before extraction. A missing
   checksum prompts; a malformed or mismatched checksum blocks. This is a
   byte-integrity check, not publisher attestation. GitLab links generally
-  do not expose a digest. The hardened ZIP unpacker also applies to local IPAs.
+  do not expose a digest. Extraction uses the upstream IPA unpacker.
 - When changing shared source files, keep them in both the SwiftUI and the
   Sources Add-on build targets. Test distribution assets belong on a separate
   branch, not in an upstream contribution.
+
+## Review boundaries
+
+This contribution leaves the shared IPA unpacker and SDK workarounds out of
+scope. Git-specific code connects to the existing Apps, Sources and Settings
+entry points without adding automatic downloads, installs or replacements.
+A newer SDK can require an independent recursive-lock declaration fix in the
+upstream checkout; do not mix that into feature review.
 
 ## Verification
 
@@ -38,9 +54,8 @@ On macOS from the repository root:
 
 ```sh
 sh Tests/git-release-import.sh
-sh Tests/ipa-extraction.sh
 # Optional network smoke checks, metadata only:
-sh Tests/git-release-import.sh --gitlab --gitlab-ipa --droiddeck
+sh Tests/git-release-import.sh --gitlab --gitlab-ipa --droiddeck --manic
 ```
 
 On an iPhone:

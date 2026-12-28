@@ -121,7 +121,7 @@ extension LCAppListViewController {
         let payloadPath = staging.appendingPathComponent("Payload", isDirectory: true)
 
         guard await decompress(url.path, staging.path, decompressProgress) == 0 else {
-            throw "This IPA couldn’t be safely unpacked. It may be damaged, too large, or contain unsupported files.".loc
+            throw "This IPA couldn’t be unpacked. It may be damaged or contain unsupported files.".loc
         }
 
         guard let payloadContents = try? fm.contentsOfDirectory(at: payloadPath,

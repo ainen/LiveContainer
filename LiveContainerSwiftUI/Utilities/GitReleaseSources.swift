@@ -58,10 +58,6 @@ extension GitReleaseImport {
         let bundleIdentifier: String
         var installedVersion: String? = nil
 
-        func isUpdate(_ release: Release, asset: Asset) -> Bool {
-            selection.asset == asset.name && isNewerRelease(release)
-        }
-
         func matchingAsset(in release: Release) -> Asset? {
             if let exact = release.assets.first(where: { $0.name == selection.asset }) { return exact }
             let matches = release.assets.filter { asset in
@@ -73,24 +69,9 @@ extension GitReleaseImport {
         func matchesVariant(filename: String, tag: String) -> Bool {
             if selection.asset == filename { return true }
             let previousTag = selection.tag.isEmpty ? installedVersion ?? "" : selection.tag
-            guard let previous = Self.versionedFilenameKey(selection.asset, tag: previousTag),
-                  let next = Self.versionedFilenameKey(filename, tag: tag) else { return false }
+            guard let previous = VersionedFilename(selection.asset, tag: previousTag),
+                  let next = VersionedFilename(filename, tag: tag) else { return false }
             return previous == next
-        }
-
-        private static func versionedFilenameKey(_ filename: String, tag: String) -> [String]? {
-            // Compare only the release's numeric token, not vendor names or
-            // variant suffixes. Never assume single-file releases are the same app.
-            let version = tag.lowercased().hasPrefix("v") ? String(tag.dropFirst()) : tag
-            guard version.range(of: #"^[0-9]+(?:\.[0-9]+){1,3}$"#, options: .regularExpression) != nil else { return nil }
-            let escaped = NSRegularExpression.escapedPattern(for: version)
-            let pattern = #"(?<![A-Za-z0-9])(?<![0-9]\.)(?:[vV])?"# + escaped + #"(?![A-Za-z0-9]|\.[0-9])"#
-            guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
-            let matches = expression.matches(in: filename, range: NSRange(filename.startIndex..., in: filename))
-            guard matches.count == 1, let range = Range(matches[0].range, in: filename) else { return nil }
-            // Keep both sides and the separator placement intact. A Watch or
-            // tvOS variant must not take over an iPhone install.
-            return [String(filename[..<range.lowerBound]), String(filename[range.upperBound...])]
         }
 
         func isUpdate(_ release: Release, asset: Asset, installed: InstalledApp?) -> Bool {
@@ -106,20 +87,10 @@ extension GitReleaseImport {
         }
 
         static func compareVersions(_ tag: String, _ installed: String) -> ComparisonResult? {
-            let tag = tag.lowercased()
-            let release = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            func components(_ version: String) -> [Int]? {
-                let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-                guard (1...4).contains(parts.count), parts.allSatisfy({
-                    !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) }
-                }) else { return nil }
-                let values = parts.compactMap { Int($0) }
-                guard values.count == parts.count else { return nil }
-                return values + Array(repeating: 0, count: 4 - values.count)
-            }
-            guard let a = components(release), let b = components(installed) else { return nil }
-            if a == b { return .orderedSame }
-            return a.lexicographicallyPrecedes(b) ? .orderedAscending : .orderedDescending
+            guard let candidate = NumericVersion(tag, isReleaseTag: true),
+                  let current = NumericVersion(installed, isReleaseTag: false) else { return nil }
+            if candidate == current { return .orderedSame }
+            return candidate < current ? .orderedAscending : .orderedDescending
         }
 
         private func isNewerRelease(_ release: Release) -> Bool {
@@ -155,5 +126,50 @@ extension GitReleaseImport {
         guard let prior = entries[selection.repository],
               prior.matchesVariant(filename: selection.asset, tag: selection.tag) else { return nil }
         return prior.bundleIdentifier
+    }
+}
+
+
+// Release tags, bundle versions and filenames are not generally interchangeable.
+// A numeric tag is only used as a version when the receipt permits comparison.
+private struct NumericVersion: Comparable {
+    private let components: [Int]
+
+    init?(_ value: String, isReleaseTag: Bool) {
+        let raw = isReleaseTag ? Self.stripVersionPrefix(value) : value
+        let parts = raw.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count), parts.allSatisfy({
+            !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) }
+        }) else { return nil }
+        let numbers = parts.compactMap { Int($0) }
+        guard numbers.count == parts.count else { return nil }
+        components = numbers + Array(repeating: 0, count: 4 - numbers.count)
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.components.lexicographicallyPrecedes(rhs.components)
+    }
+
+    static func stripVersionPrefix(_ tag: String) -> String {
+        tag.lowercased().hasPrefix("v") ? String(tag.dropFirst()) : tag
+    }
+}
+
+// Preserve all characters on either side of the version token. In particular,
+// one platform or IPA variant must never inherit another variant's receipt.
+private struct VersionedFilename: Equatable {
+    let prefix: Substring
+    let suffix: Substring
+
+    init?(_ filename: String, tag: String) {
+        let version = NumericVersion.stripVersionPrefix(tag)
+        guard version.range(of: #"^[0-9]+(?:\.[0-9]+){1,3}$"#, options: .regularExpression) != nil else { return nil }
+        let escapedVersion = NSRegularExpression.escapedPattern(for: version)
+        let pattern = #"(?<![A-Za-z0-9])(?<![0-9]\.)(?:[vV])?"# + escapedVersion + #"(?![A-Za-z0-9]|\.[0-9])"#
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let matches = expression.matches(in: filename, range: NSRange(filename.startIndex..., in: filename))
+        guard matches.count == 1, let range = Range(matches[0].range, in: filename) else { return nil }
+        prefix = filename[..<range.lowerBound]
+        suffix = filename[range.upperBound...]
     }
 }

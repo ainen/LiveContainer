@@ -24,6 +24,8 @@ struct GitReleaseImportTests {
         let labDirect = Lookup.DirectAsset("https://gitlab.com/team/mobile/test/-/releases/v1.2/downloads/ios/Test.ipa")
         precondition(labDirect?.repository.slug == "team/mobile/test" && labDirect?.tag == "v1.2")
         precondition(Lookup.DirectAsset("https://gitlab.com/team/test/-/uploads/hash/Test.ipa")?.repository.slug == "team/test")
+        let labLatest = Lookup.DirectAsset("https://gitlab.com/team/mobile/test/-/releases/permalink/latest/downloads/Test.ipa")
+        precondition(labLatest?.repository.slug == "team/mobile/test" && labLatest?.tag == nil)
         precondition(Lookup.DirectAsset("https://github.com/team/test/releases/latest/download/Test.ipa") != nil)
         for url in ["https://github.com.example/team/test/releases/download/v1/Test.ipa",
                     "https://github.com/team/test/raw/main/Test.ipa",
@@ -170,14 +172,24 @@ struct GitReleaseImportTests {
         let otherAsset = Lookup.Asset(name: "Another.ipa", state: "uploaded", browser_download_url: nextAsset.browser_download_url)
         let nextRelease = Lookup.Release(tag_name: "v0.3.22", draft: false, prerelease: false,
                                          assets: [nextAsset, otherAsset], published_at: Date(timeIntervalSince1970: 200))
-        precondition(receipt.isUpdate(nextRelease, asset: nextAsset))
-        precondition(!receipt.isUpdate(nextRelease, asset: otherAsset))
+        let current = installed("0.3.21")
+        precondition(receipt.isUpdate(nextRelease, asset: nextAsset, installed: current))
+        precondition(!receipt.isUpdate(nextRelease, asset: otherAsset, installed: current))
         let olderRelease = Lookup.Release(tag_name: "v0.3.20", draft: false, prerelease: false,
                                           assets: [nextAsset], published_at: Date(timeIntervalSince1970: 99))
-        precondition(!receipt.isUpdate(olderRelease, asset: nextAsset))
+        precondition(!receipt.isUpdate(olderRelease, asset: nextAsset, installed: current))
         let reissuedTag = Lookup.Release(tag_name: "v0.3.21", draft: false, prerelease: false,
                                          assets: [nextAsset], published_at: Date(timeIntervalSince1970: 200))
-        precondition(!receipt.isUpdate(reissuedTag, asset: nextAsset))
+        precondition(!receipt.isUpdate(reissuedTag, asset: nextAsset, installed: current))
+        // Non-version tags use publication order only while the actual installed
+        // bundle version still matches the recorded install.
+        let opaque = Lookup.Receipt(selection: .init(repository: receipt.selection.repository,
+                            asset: nextAsset.name, tag: "build-abc", publishedAt: Date(timeIntervalSince1970: 100)),
+                            bundleIdentifier: receipt.bundleIdentifier, installedVersion: "0.3.21")
+        let later = Lookup.Release(tag_name: "build-def", draft: false, prerelease: false,
+                                  assets: [nextAsset], published_at: Date(timeIntervalSince1970: 200))
+        precondition(opaque.isUpdate(later, asset: nextAsset, installed: current))
+        precondition(!opaque.isUpdate(later, asset: nextAsset, installed: installed("0.3.20")))
         let suite = "LiveContainer.GitHubReleaseTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -199,7 +211,7 @@ struct GitReleaseImportTests {
         precondition(Lookup.expectedBundle(for: nextSelection, defaults: reopened) == receipt.bundleIdentifier)
         Lookup.record(nextSelection, bundleIdentifier: receipt.bundleIdentifier, defaults: reopened)
         let updated = Lookup.receipts(from: reopened.data(forKey: Lookup.receiptsKey)!)[receipt.selection.repository]
-        precondition(updated?.isUpdate(nextRelease, asset: nextAsset) == false)
+        precondition(updated?.isUpdate(nextRelease, asset: nextAsset, installed: installed("0.3.22")) == false)
         print("PASS: persistent receipts, newer-release detection, variant matching, and downgrade rejection")
 
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -307,15 +319,13 @@ struct GitReleaseImportTests {
             precondition(droidDeck.displayName(publishedName: presentation.repositoryName) == "DroidDeck")
             precondition(presentation.icon?.lastPathComponent == "AppIcon60x60@3x.png")
             print("PASS: DroidDeck publisher and actual app icon resolved from the repo")
-            let url = URL(string: "https://api.github.com/repos/Droid-Deck/DroidDeck-iOS/releases/tags/v0.3.21")!
-            let (priorData, priorResponse) = try await URLSession.shared.data(from: url)
-            let prior = try Lookup.decode(priorData, response: priorResponse as! HTTPURLResponse, repository: droidDeck)
+            let prior = try await Lookup.load(droidDeck, tag: "v0.3.21")
             let choice = latest.assets.first(where: { $0.name == "DroidDeck.ipa" })!
             let existing = Lookup.Receipt(selection: .init(repository: droidDeck.sourceURL.absoluteString,
                                                           asset: choice.name, tag: prior.tag_name,
                                                           publishedAt: prior.published_at), bundleIdentifier: "test.droiddeck")
             precondition(prior.assets.contains(where: { $0.name == choice.name }))
-            precondition(existing.isUpdate(latest, asset: choice))
+            precondition(existing.isUpdate(latest, asset: choice, installed: installed("0.3.21")))
             print("PASS: GitHub DroidDeck metadata detected \(prior.tag_name) → \(latest.tag_name) for \(choice.name)")
         }
 

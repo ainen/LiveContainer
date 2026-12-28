@@ -114,43 +114,63 @@ enum GitReleaseImport {
                   parts.fragment == nil, url.pathExtension.lowercased() == "ipa",
                   parts.percentEncodedPath.hasPrefix("/") else { return nil }
 
+            guard let path = Self.decodedPath(parts),
+                  let location = Self.location(in: path, provider: provider),
+                  let repository = try? Repository("https://\(host)/\(location.project.joined(separator: "/"))") else { return nil }
+            self.repository = repository
+            self.url = url
+            self.tag = location.tag
+        }
+
+        private typealias Location = (project: ArraySlice<String>, tag: String?)
+
+        private static func decodedPath(_ parts: URLComponents) -> [String]? {
+            // Decode one segment at a time. Encoded slashes cannot change the
+            // repository boundary, and decoded percent signs cannot be decoded again.
             let raw = parts.percentEncodedPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
             let path = raw.compactMap { $0.removingPercentEncoding }
             guard path.count == raw.count, path.allSatisfy({
                 !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") && !$0.contains("\\")
                     && !$0.contains("%") && !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
             }) else { return nil }
+            return path
+        }
 
-            let project: [String]
-            let tag: String?
+        private static func location(in path: [String], provider: Provider) -> Location? {
             switch provider {
-            case .github:
-                guard path.count == 6, path[2] == "releases" else { return nil }
-                project = Array(path.prefix(2))
-                if path[3] == "download" {
-                    tag = path[4]
-                } else if path[3...4].elementsEqual(["latest", "download"]) {
-                    tag = nil
-                } else {
-                    return nil
-                }
-            case .gitlab:
-                guard let marker = path.firstIndex(of: "-"), marker >= 2, path.count > marker + 3 else { return nil }
-                project = Array(path.prefix(marker))
-                switch path[marker + 1] {
-                case "releases" where path.count >= marker + 6 && path[(marker + 2)...(marker + 4)].elementsEqual(["permalink", "latest", "downloads"]):
-                    tag = nil
-                case "releases" where path.count >= marker + 5 && path[marker + 3] == "downloads":
-                    tag = path[marker + 2]
-                case "uploads", "package_files":
-                    tag = nil
-                default: return nil
-                }
+            case .github: return githubLocation(in: path)
+            case .gitlab: return gitLabLocation(in: path)
             }
-            guard let repository = try? Repository("https://\(host)/\(project.joined(separator: "/"))") else { return nil }
-            self.repository = repository
-            self.url = url
-            self.tag = tag
+        }
+
+        private static func githubLocation(in path: [String]) -> Location? {
+            guard path.count == 6, path[2] == "releases" else { return nil }
+            let project = path.prefix(2)
+            if path[3] == "download" { return (project, path[4]) }
+            if path[3...4].elementsEqual(["latest", "download"]) { return (project, nil) }
+            return nil
+        }
+
+        private static func gitLabLocation(in path: [String]) -> Location? {
+            // The /-/ separator distinguishes a GitLab project from nested groups.
+            guard let marker = path.firstIndex(of: "-"), marker >= 2 else { return nil }
+            let project = path.prefix(upTo: marker)
+            let assetPath = Array(path.dropFirst(marker + 1))
+            guard assetPath.count >= 3 else { return nil }
+            switch assetPath[0] {
+            case "releases":
+                if assetPath.count >= 5, assetPath[1...3].elementsEqual(["permalink", "latest", "downloads"]) {
+                    return (project, nil)
+                }
+                if assetPath.count >= 4, assetPath[2] == "downloads" {
+                    return (project, assetPath[1])
+                }
+                return nil
+            case "uploads", "package_files":
+                return (project, nil)
+            default:
+                return nil
+            }
         }
     }
 
