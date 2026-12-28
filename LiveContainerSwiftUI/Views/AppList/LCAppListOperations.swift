@@ -21,8 +21,8 @@ extension LCAppListViewController {
         switch request {
         case .open(let url):
             handleURL(url: url)
-        case .install(let url, let github, let integrity):
-            Task { await installFromUrl(urlStr: url.absoluteString, github: github, integrity: integrity) }
+        case .install(let url, let gitRelease):
+            Task { await installFromUrl(urlStr: url.absoluteString, gitRelease: gitRelease) }
         }
     }
 
@@ -103,7 +103,7 @@ extension LCAppListViewController {
         extract(path, destination, progress)
     }
 
-    func installIpaFile(_ url: URL, github: GitHubReleaseImport.Selection? = nil) async throws {
+    func installIpaFile(_ url: URL, gitSource: GitReleaseImport.Selection? = nil) async throws {
         let fm = FileManager()
 
         let progress = Progress.discreteProgress(totalUnitCount: 100)
@@ -145,7 +145,7 @@ extension LCAppListViewController {
             throw "lc.appList.infoPlistCannotReadError".loc
         }
 
-        if let github, let expected = GitHubReleaseImport.expectedBundle(for: github),
+        if let gitSource, let expected = GitReleaseImport.expectedBundle(for: gitSource),
            bundleIdentifier != expected {
             throw "This IPA has a different bundle identifier from the app previously installed from this source.".loc
         }
@@ -254,8 +254,8 @@ extension LCAppListViewController {
                 UserDefaults.lcShared().mutableArrayValue(forKey: "LCGuestURLSchemes").addObjects(from: urlSchemes)
             }
         }
-        if let github, signSuccess, let bundleIdentifier = finalNewApp.bundleIdentifier() {
-            GitHubReleaseImport.record(github, bundleIdentifier: bundleIdentifier)
+        if let gitSource, signSuccess, let bundleIdentifier = finalNewApp.bundleIdentifier() {
+            GitReleaseImport.record(gitSource, bundleIdentifier: bundleIdentifier)
         }
     }
 
@@ -272,17 +272,11 @@ extension LCAppListViewController {
                     await self.installFromUrl(urlStr: input)
                 case .manifest(let input):
                     await self.installFromPlist(urlStr: input)
-                case .github(let repository, let release, let asset, let addSource):
-                    let selection: GitHubReleaseImport.Selection?
-                    if addSource {
-                        GitHubReleaseImport.saveSource(repository)
-                        selection = .init(repository: repository.sourceURL.absoluteString, asset: asset.name,
-                                          tag: release.tag_name, publishedAt: release.published_at)
-                    } else {
-                        selection = nil
-                    }
-                    await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection,
-                                              integrity: asset.integrity)
+                case .gitSource(let repository, let release, let asset, let addSource):
+                    if addSource { GitReleaseImport.saveSource(repository) }
+                    let context = GitReleaseImport.InstallContext(repository: repository, release: release,
+                                                                  asset: asset, trackSource: addSource)
+                    await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, gitRelease: context)
                 }
             }
         }
@@ -349,8 +343,7 @@ extension LCAppListViewController {
         }
     }
 
-    func installFromUrl(urlStr: String, github: GitHubReleaseImport.Selection? = nil,
-                        integrity: GitHubReleaseImport.Integrity? = nil) async {
+    func installFromUrl(urlStr: String, gitRelease: GitReleaseImport.InstallContext? = nil) async {
         // ignore any install request if we are installing another app
         if installing {
             return
@@ -437,8 +430,8 @@ extension LCAppListViewController {
         }
 
         var expectedSHA256: String?
-        if let integrity {
-            switch integrity.requirement {
+        if let gitRelease {
+            switch gitRelease.integrity.requirement {
             case .sha256(let hash):
                 expectedSHA256 = hash
             case .invalid:
@@ -463,11 +456,11 @@ extension LCAppListViewController {
             guard !downloadHelper.cancelled else { return }
             if let expectedSHA256 {
                 try await Task.detached(priority: .utility) {
-                    try GitHubReleaseImport.Integrity.verify(file: destinationURL, expectedSHA256: expectedSHA256)
+                    try GitReleaseImport.Integrity.verify(file: destinationURL, expectedSHA256: expectedSHA256)
                 }.value
             }
-            try await installIpaFile(destinationURL, github: github)
-        } catch GitHubReleaseImport.Integrity.VerificationError.mismatch {
+            try await installIpaFile(destinationURL, gitSource: gitRelease?.selection)
+        } catch GitReleaseImport.Integrity.VerificationError.mismatch {
             showError("This IPA didn’t match the release checksum. Nothing was installed.".loc)
         } catch {
             showError(error.localizedDescription)

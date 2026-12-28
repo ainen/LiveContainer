@@ -101,16 +101,13 @@ struct LCTabView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.InstallAppNotification)) { notification in
             if let info = notification.object as? [String: Any], let url = info["url"] as? URL {
-                let github = (info["githubSelection"] as? Data).flatMap {
-                    try? JSONDecoder().decode(GitHubReleaseImport.Selection.self, from: $0)
+                var gitRelease: GitReleaseImport.InstallContext?
+                if let value = info[GitReleaseImport.InstallContext.notificationKey] {
+                    guard let data = value as? Data,
+                          let context = try? JSONDecoder().decode(GitReleaseImport.InstallContext.self, from: data) else { return }
+                    gitRelease = context
                 }
-                var integrity: GitHubReleaseImport.Integrity?
-                if let data = info["githubIntegrity"] {
-                    guard let encoded = data as? Data,
-                          let decoded = try? JSONDecoder().decode(GitHubReleaseImport.Integrity.self, from: encoded) else { return }
-                    integrity = decoded
-                }
-                openAppsPage(.install(url, github: github, integrity: integrity))
+                openAppsPage(.install(url, gitRelease: gitRelease))
             }
         }
         .onOpenURL { url in

@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-struct GitHubTokenSettingsView: View {
-    var provider: GitHubReleaseImport.Provider = .github
+struct GitTokenSettingsView: View {
+    var provider: GitReleaseImport.Provider = .github
     @State private var token = ""
     @State private var isSaved = false
     @State private var error: String?
@@ -113,18 +113,18 @@ struct GitHubTokenSettingsView: View {
     }
 
     private func refreshSavedStatus() {
-        isSaved = GitHubTokenStore.read(provider: provider) != nil
+        isSaved = GitTokenStore.read(provider: provider) != nil
     }
 
     private func save() {
         guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
-            try GitHubTokenStore.save(token, provider: provider)
+            try GitTokenStore.save(token, provider: provider)
             tokenFocused = false
             token = ""
             isSaved = true
             self.error = nil
-        } catch GitHubTokenStore.StorageError.invalid {
+        } catch GitTokenStore.StorageError.invalid {
             self.error = "Paste a \(provider.name) token that starts with \(provider.tokenPrefix)."
         } catch {
             self.error = "Couldn’t save to the Keychain. Your previous token, if any, was kept."
@@ -133,7 +133,7 @@ struct GitHubTokenSettingsView: View {
 
     private func remove() {
         do {
-            try GitHubTokenStore.remove(provider: provider)
+            try GitTokenStore.remove(provider: provider)
             tokenFocused = false
             token = ""
             isSaved = false

@@ -1,9 +1,9 @@
 import Foundation
 
 @main
-struct GitHubReleaseImportTests {
+struct GitReleaseImportTests {
     static func main() async throws {
-        typealias Lookup = GitHubReleaseImport
+        typealias Lookup = GitReleaseImport
         let repo = try Lookup.Repository(" https://github.com/Example/Project.git/\n")
         precondition(repo.slug == "Example/Project")
         precondition(repo.request.url?.absoluteString == "https://api.github.com/repos/Example/Project/releases/latest")
@@ -74,20 +74,20 @@ struct GitHubReleaseImportTests {
         print("PASS: repository parsing, release filtering, and eight error cases")
 
         let fakeToken = "github_pat_TEST_NOT_A_REAL_TOKEN_abc123"
-        precondition(GitHubTokenStore.normalized(" \(fakeToken)\n") == fakeToken)
-        precondition(GitHubTokenStore.normalized("github_pat_x\nFake-Header: x") == nil)
-        precondition(GitHubTokenStore.normalized("ghp_TEST_NOT_A_REAL_TOKEN_abc123") == nil)
-        let authenticated = GitHubAPI.authorized(repo.request, token: fakeToken)
+        precondition(GitTokenStore.normalized(" \(fakeToken)\n") == fakeToken)
+        precondition(GitTokenStore.normalized("github_pat_x\nFake-Header: x") == nil)
+        precondition(GitTokenStore.normalized("ghp_TEST_NOT_A_REAL_TOKEN_abc123") == nil)
+        let authenticated = GitProviderAPI.authorized(repo.request, token: fakeToken)
         precondition(authenticated.value(forHTTPHeaderField: "Authorization") == "Bearer \(fakeToken)")
-        precondition(GitHubAPI.authorized(repo.request, token: nil).value(forHTTPHeaderField: "Authorization") == nil)
+        precondition(GitProviderAPI.authorized(repo.request, token: nil).value(forHTTPHeaderField: "Authorization") == nil)
         for address in ["https://github.com/Example/Project/releases/download/v1/Base.ipa",
                         "https://raw.githubusercontent.com/Example/Project/main/icon.png",
                         "https://avatars.githubusercontent.com/u/123",
                         "https://api.github.com.evil.test/x", "http://api.github.com/repos/Example/Project",
                         "https://user@api.github.com/x", "https://api.github.com:444/x"] {
             let request = URLRequest(url: URL(string: address)!)
-            precondition(!GitHubAPI.isAPI(request.url))
-            precondition(GitHubAPI.authorized(request, token: fakeToken).value(forHTTPHeaderField: "Authorization") == nil)
+            precondition(!GitProviderAPI.isAPI(request.url))
+            precondition(GitProviderAPI.authorized(request, token: fakeToken).value(forHTTPHeaderField: "Authorization") == nil)
         }
         try expectError(.unauthorized, Data(), response(401))
         print("PASS: optional fine-grained token, API-only headers and redirect allowlist, unauthorized handling")
@@ -180,17 +180,18 @@ struct GitHubReleaseImportTests {
         } else { fatalError("GitLab link did not use repo lookup") }
         let glToken = "glpat-TEST-NOT-A-REAL-TOKEN"
         let gitlabAPI = URLRequest(url: gitlab.gitLabProjectEndpoint)
-        let gitlabAuth = GitHubAPI.authorized(gitlabAPI, token: glToken, provider: .gitlab)
+        let gitlabAuth = GitProviderAPI.authorized(gitlabAPI, token: glToken, provider: .gitlab)
         precondition(gitlabAuth.value(forHTTPHeaderField: "PRIVATE-TOKEN") == glToken)
         precondition(gitlabAuth.value(forHTTPHeaderField: "Authorization") == nil)
-        precondition(GitHubAPI.authorized(gitlabAPI, token: fakeToken, provider: .gitlab)
+        precondition(GitProviderAPI.authorized(gitlabAPI, token: fakeToken, provider: .gitlab)
             .value(forHTTPHeaderField: "PRIVATE-TOKEN") == nil)
         for address in ["https://gitlab.com/group/subgroup/example-ios/-/releases/v1/downloads/App.ipa",
-                        "https://gitlab.com/api/v4/user", "https://gitlab.example.com/api/v4/projects/1",
+                        "https://gitlab.com/api/v4/user",
+                        "https://gitlab.com/api/v4/projects/42/packages/generic/releases/v1/Test.ipa", "https://gitlab.example.com/api/v4/projects/1",
                         "https://api.github.com/repos/Owner/Repo", "http://gitlab.com/api/v4/projects/1"] {
             let request = URLRequest(url: URL(string: address)!)
-            precondition(!GitHubAPI.isAPI(request.url, provider: .gitlab))
-            precondition(GitHubAPI.authorized(request, token: glToken, provider: .gitlab)
+            precondition(!GitProviderAPI.isAPI(request.url, provider: .gitlab))
+            precondition(GitProviderAPI.authorized(request, token: glToken, provider: .gitlab)
                 .value(forHTTPHeaderField: "PRIVATE-TOKEN") == nil)
         }
         let project = Lookup.GitLabProject(id: 42, name: "Example", path_with_namespace: gitlab.slug,
@@ -200,6 +201,19 @@ struct GitHubReleaseImportTests {
         precondition(parsedGitLab.tag_name == "v2")
         precondition(parsedGitLab.assets.map(\.name) == ["App.ipa", "Second.ipa"])
         precondition(parsedGitLab.assets.allSatisfy { $0.integrity.requirement == .missing })
+        // GitLab's package registry accepts either a numeric ID or one encoded project path.
+        let encodedLinks = Data(#"{"tag_name":"v2","released_at":"2025-01-02T11:22:33Z","assets":{"links":[{"url":"https://gitlab.com/api/v4/projects/Group%2FSubgroup%2FExample-iOS/packages/generic/release/v2/Public%2Eipa","direct_asset_url":"https://gitlab.com/Group/Subgroup/Example-iOS/-/releases/v2/downloads/Public.ipa"},{"url":"https://gitlab.com/api/v4/projects/Group%2FSubgroup%2FOther/packages/generic/release/v2/Other.ipa"}]}}"#.utf8)
+        let encodedRelease = try Lookup.decodeGitLab(encodedLinks, project: project)
+        precondition(encodedRelease.assets.map(\.name) == ["Public.ipa"])
+        precondition(encodedRelease.assets.first?.browser_download_url.path.contains("/-/releases/") == true)
+        let app = encodedRelease.assets[0]
+        for track in [false, true] {
+            let context = Lookup.InstallContext(repository: gitlab, release: encodedRelease, asset: app, trackSource: track)
+            let decoded = try JSONDecoder().decode(Lookup.InstallContext.self, from: JSONEncoder().encode(context))
+            precondition(decoded == context && (decoded.selection != nil) == track)
+            precondition(decoded.integrity.requirement == .missing)
+        }
+        print("PASS: encoded GitLab package, same-project release alias, and install context")
         let privateProject = Lookup.GitLabProject(id: 42, name: "Example", path_with_namespace: gitlab.slug,
                                                   visibility: "private", description: nil, avatar_url: nil, namespace: nil)
         do {
@@ -207,6 +221,13 @@ struct GitHubReleaseImportTests {
             fatalError("Accepted a private GitLab project")
         } catch Lookup.LookupError.notFound {}
         print("PASS: GitLab nested project, separated credential scope, public IPA links, and private rejection")
+
+        if CommandLine.arguments.contains("--gitlab-ipa") {
+            let repo = try Lookup.Repository("https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver")
+            let release = try await Lookup.load(repo)
+            precondition(release.assets.contains { $0.name.hasSuffix(".ipa") })
+            print("PASS: live OpenJoystickDriver \(release.tag_name) lists \(release.assets.map(\.name))")
+        }
 
         if CommandLine.arguments.contains("--gitlab") {
             let publicRepo = try Lookup.Repository("https://gitlab.com/gitlab-org/cli")

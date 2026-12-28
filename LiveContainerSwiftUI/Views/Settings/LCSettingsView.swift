@@ -84,10 +84,10 @@ struct LCSettingsView: View {
             Form {
                 Section {
                     NavigationLink("GitHub Token") {
-                        GitHubTokenSettingsView()
+                        GitTokenSettingsView()
                     }
                     NavigationLink("GitLab Token") {
-                        GitHubTokenSettingsView(provider: .gitlab)
+                        GitTokenSettingsView(provider: .gitlab)
                     }
                 } header: {
                     Text("Git Sources")

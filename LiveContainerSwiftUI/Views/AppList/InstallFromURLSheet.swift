@@ -5,12 +5,12 @@ struct InstallFromURLSheet: View {
     enum Choice {
         case direct(String)
         case manifest(String)
-        case github(GitHubReleaseImport.Repository, GitHubReleaseImport.Release, GitHubReleaseImport.Asset, addSource: Bool)
+        case gitSource(GitReleaseImport.Repository, GitReleaseImport.Release, GitReleaseImport.Asset, addSource: Bool)
     }
 
-    private struct GitHubResult {
-        let repository: GitHubReleaseImport.Repository
-        let release: GitHubReleaseImport.Release
+    private struct ReleaseResult {
+        let repository: GitReleaseImport.Repository
+        let release: GitReleaseImport.Release
         let isSavedSource: Bool
     }
 
@@ -19,8 +19,8 @@ struct InstallFromURLSheet: View {
 
     @State private var address = ""
     @State private var errorMessage: String?
-    @State private var github: GitHubResult?
-    @State private var selected: GitHubReleaseImport.Asset?
+    @State private var gitSource: ReleaseResult?
+    @State private var selected: GitReleaseImport.Asset?
     @State private var addToSources = false
     @State private var lookup: Task<Void, Never>?
     @FocusState private var addressFocused: Bool
@@ -36,8 +36,8 @@ struct InstallFromURLSheet: View {
 
     private var content: some View {
         Form {
-            if let github {
-                githubOptions(github)
+            if let gitSource {
+                releaseOptions(gitSource)
             } else {
                 Section {
                     TextField("IPA or Git repository URL", text: $address)
@@ -76,25 +76,25 @@ struct InstallFromURLSheet: View {
                     .disabled(primaryDisabled)
             }
         }
-        .onAppear { if github == nil { addressFocused = true } }
+        .onAppear { if gitSource == nil { addressFocused = true } }
         .onDisappear { lookup?.cancel() }
     }
 
     private var trimmedAddress: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var primaryTitle: String {
-        if github == nil, case .repository = GitHubReleaseImport.installTarget(for: trimmedAddress) {
+        if gitSource == nil, case .repository = GitReleaseImport.installTarget(for: trimmedAddress) {
             return "lc.common.continue".loc
         }
         return "lc.common.install".loc
     }
 
     private var primaryDisabled: Bool {
-        lookup != nil || (github == nil ? trimmedAddress.isEmpty : selected == nil)
+        lookup != nil || (gitSource == nil ? trimmedAddress.isEmpty : selected == nil)
     }
 
     @ViewBuilder
-    private func githubOptions(_ result: GitHubResult) -> some View {
+    private func releaseOptions(_ result: ReleaseResult) -> some View {
         Section {
             ForEach(result.release.assets, id: \.name) { asset in
                 Button {
@@ -132,7 +132,7 @@ struct InstallFromURLSheet: View {
                 Toggle("Add to Sources", isOn: $addToSources)
             }
             Button("Edit URL") {
-                github = nil
+                gitSource = nil
                 selected = nil
                 addToSources = false
                 addressFocused = true
@@ -142,8 +142,8 @@ struct InstallFromURLSheet: View {
 
     private func primaryAction() {
         guard !primaryDisabled else { return }
-        if let github, let selected {
-            onInstall(.github(github.repository, github.release, selected, addSource: github.isSavedSource || addToSources))
+        if let gitSource, let selected {
+            onInstall(.gitSource(gitSource.repository, gitSource.release, selected, addSource: gitSource.isSavedSource || addToSources))
             return
         }
         let input = trimmedAddress
@@ -153,7 +153,7 @@ struct InstallFromURLSheet: View {
         }
         addressFocused = false
         errorMessage = nil
-        switch GitHubReleaseImport.installTarget(for: input) {
+        switch GitReleaseImport.installTarget(for: input) {
         case .direct:
             onInstall(.direct(input))
         case .manifest:
@@ -162,23 +162,14 @@ struct InstallFromURLSheet: View {
             lookup = Task { @MainActor in
                 defer { lookup = nil }
                 do {
-                    let release = try await GitHubReleaseImport.load(repository)
+                    let release = try await GitReleaseImport.load(repository)
                     guard !Task.isCancelled else { return }
-                    github = GitHubResult(repository: repository, release: release,
-                                         isSavedSource: GitHubReleaseImport.isSaved(repository))
+                    gitSource = ReleaseResult(repository: repository, release: release,
+                                         isSavedSource: GitReleaseImport.isSaved(repository))
                     selected = release.assets.count == 1 ? release.assets.first : nil
                 } catch {
                     guard !Task.isCancelled else { return }
-                    switch error {
-                    case GitHubReleaseImport.LookupError.notFound:
-                        errorMessage = "No published release was found. Check that the repository is public."
-                    case GitHubReleaseImport.LookupError.rateLimited:
-                        errorMessage = "\(repository.provider.name) rate limit reached. Try again later or add a token in Settings → Git Sources."
-                    case GitHubReleaseImport.LookupError.unauthorized:
-                        errorMessage = "\(repository.provider.name) rejected the token. Replace or remove it in Settings → Git Sources."
-                    case GitHubReleaseImport.LookupError.noIPA: errorMessage = "lc.appList.github.noIPA".loc
-                    default: errorMessage = "Couldn’t load the release. Check your connection and try again."
-                    }
+                    errorMessage = GitReleaseImport.lookupMessage(error, provider: repository.provider)
                 }
             }
         }

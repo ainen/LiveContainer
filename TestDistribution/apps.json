@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.34",
+          "date": "2026-12-28T05:53:01Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-1d2057f.ipa",
+          "size": 3228110,
+          "sha256": "7cf8b40c00303478202aec704e3e1f443b1ce4b619fcb9b5c97ba8d86a9def8b",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Fixes IPA discovery for GitLab projects that use encoded package links, uses consistent provider names, and refactors Git sources for maintainability."
+        },
+        {
           "version": "3.8.33",
           "date": "2026-12-28T05:46:25Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-f1fafb1.ipa",
