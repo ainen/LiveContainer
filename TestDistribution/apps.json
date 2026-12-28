@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.25",
+          "date": "2026-12-28T05:10:17Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-e36ae3a.ipa",
+          "size": 3164079,
+          "sha256": "be3c452e9cf755236cd7f8cf3ac93678d20f4814dba8ef048b3601288e32f078",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Combines URL entry and GitHub IPA selection in one native install sheet while preserving direct installs."
+        },
+        {
           "version": "3.8.24",
           "date": "2026-12-28T05:07:10Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-02c9db7.ipa",
