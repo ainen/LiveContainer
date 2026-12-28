@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.28",
+          "date": "2026-12-28T05:27:40Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-ccd730b.ipa",
+          "size": 3176939,
+          "sha256": "4475058cd874dcc4079ec4c20db46274a6a1608df04013ccc8699d6220c67fa7",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Verifies GitHub’s SHA-256 before extracting an IPA; blocks mismatches and asks before installing without a checksum."
+        },
+        {
           "version": "3.8.27",
           "date": "2026-12-28T05:21:08Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitHub-Sources-7d79636.ipa",
