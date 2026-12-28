@@ -261,6 +261,41 @@ extension LCAppListViewController {
         await installFromUrl(urlStr: installUrlStr)
     }
 
+    func startInstallFromGitHub() async {
+        guard !installing,
+              let input = await askForURL(title: "lc.appList.github.repository".loc,
+                                          placeholder: "https://github.com/owner/repo"),
+              !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !installing else { return }
+
+        do {
+            let repository = try GitHubReleaseImport.Repository(input)
+            let release = try await lookupGitHubRelease(repository)
+            let alert = UIAlertController(title: "lc.appList.github.chooseIPA".loc,
+                                          message: "\(repository.slug) · \(release.tag_name)",
+                                          preferredStyle: .alert)
+            let choices = release.assets.map { ($0.name, UIAlertAction.Style.default, $0.browser_download_url) }
+            guard let url = await choose(alert, choices: choices) else { return }
+            await installFromUrl(urlStr: url.absoluteString)
+        } catch GitHubReleaseImport.LookupError.invalidRepository {
+            showError("lc.appList.github.invalidRepository".loc)
+        } catch GitHubReleaseImport.LookupError.notFound {
+            showError("lc.appList.github.notFound".loc)
+        } catch GitHubReleaseImport.LookupError.rateLimited {
+            showError("lc.appList.github.rateLimited".loc)
+        } catch GitHubReleaseImport.LookupError.noIPA {
+            showError("lc.appList.github.noIPA".loc)
+        } catch {
+            showError("lc.appList.github.unavailable".loc)
+        }
+    }
+
+    private func lookupGitHubRelease(_ repository: GitHubReleaseImport.Repository) async throws -> GitHubReleaseImport.Release {
+        installing = true
+        defer { installing = false }
+        return try await GitHubReleaseImport.load(repository)
+    }
+
     func installFromPlist(urlStr: String) async {
         if installing {
             return
