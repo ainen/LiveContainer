@@ -86,6 +86,8 @@ struct LCSettingsView: View {
                     NavigationLink("GitHub Token") {
                         GitHubTokenSettingsView()
                     }
+                } header: {
+                    Text("Git Sources")
                 }
                 if sharedModel.multiLCStatus != 2 {
                     Section{

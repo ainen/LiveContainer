@@ -4,6 +4,8 @@ struct GitHubTokenSettingsView: View {
     @State private var token = ""
     @State private var isSaved = GitHubTokenStore.read() != nil
     @State private var error: String?
+    @FocusState private var tokenFocused: Bool
+    @State private var confirmRemoval = false
 
     var body: some View {
         Form {
@@ -22,10 +24,15 @@ struct GitHubTokenSettingsView: View {
                 SecureField(isSaved ? "Paste a replacement token" : "Paste your token", text: $token)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($tokenFocused)
+                    .submitLabel(.done)
+                    .onSubmit(save)
                 Button("Save Token", action: save)
                     .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if isSaved {
-                    Button("Remove Token", role: .destructive, action: remove)
+                    Button("Remove Token", role: .destructive) {
+                        confirmRemoval = true
+                    }
                 }
                 if let error {
                     Text(error).foregroundStyle(.red)
@@ -36,12 +43,20 @@ struct GitHubTokenSettingsView: View {
         }
         .navigationTitle("GitHub Token")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Remove Token?", isPresented: $confirmRemoval) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove Token", role: .destructive, action: remove)
+        } message: {
+            Text("LiveContainer will use GitHub’s lower, unauthenticated request limit. This won’t revoke the token on GitHub.")
+        }
         .onDisappear { token = "" }
     }
 
     private func save() {
+        guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
             try GitHubTokenStore.save(token)
+            tokenFocused = false
             token = ""
             isSaved = true
             self.error = nil
@@ -55,6 +70,7 @@ struct GitHubTokenSettingsView: View {
     private func remove() {
         do {
             try GitHubTokenStore.remove()
+            tokenFocused = false
             token = ""
             isSaved = false
             self.error = nil
