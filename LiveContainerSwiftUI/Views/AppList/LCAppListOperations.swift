@@ -147,7 +147,7 @@ extension LCAppListViewController {
 
         if let github, let expected = GitHubReleaseImport.expectedBundle(for: github),
            bundleIdentifier != expected {
-            throw "This IPA has a different bundle identifier from the app previously installed from this GitHub source.".loc
+            throw "This IPA has a different bundle identifier from the app previously installed from this source.".loc
         }
 
         var appRelativePath = "\(bundleIdentifier).app"
@@ -442,11 +442,11 @@ extension LCAppListViewController {
             case .sha256(let hash):
                 expectedSHA256 = hash
             case .invalid:
-                showError("GitHub returned an invalid checksum. The IPA was not installed.".loc)
+                showError("The release returned an invalid checksum. The IPA was not installed.".loc)
                 return
             case .missing:
                 let alert = UIAlertController(title: "No Checksum Available".loc,
-                                              message: "GitHub didn’t provide a checksum for this IPA. Install it only if you trust the publisher.".loc,
+                                              message: "The release didn’t provide a checksum for this IPA. Install it only if you trust the publisher.".loc,
                                               preferredStyle: .alert)
                 guard await choose(alert, choices: [("Install Without Checksum".loc, .default, true)]) == true else { return }
             }
@@ -468,7 +468,7 @@ extension LCAppListViewController {
             }
             try await installIpaFile(destinationURL, github: github)
         } catch GitHubReleaseImport.Integrity.VerificationError.mismatch {
-            showError("This IPA didn’t match the checksum from GitHub. Nothing was installed.".loc)
+            showError("This IPA didn’t match the release checksum. Nothing was installed.".loc)
         } catch {
             showError(error.localizedDescription)
         }

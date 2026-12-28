@@ -251,7 +251,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
                 }
             } catch {
                 if let i = sources.firstIndex(where: { $0.url == url }) {
-                    sources[i].error = Self.githubError(error)
+                    sources[i].error = Self.gitSourceError(error, provider: github.provider)
                     sources[i].isLoading = false
                 }
             }
@@ -278,13 +278,13 @@ final class AltStoreSourcesViewModel: ObservableObject {
         }
     }
     
-    private static func githubError(_ error: Error) -> String {
+    private static func gitSourceError(_ error: Error, provider: GitHubReleaseImport.Provider) -> String {
         switch error {
-        case GitHubReleaseImport.LookupError.notFound: "lc.appList.github.notFound".loc
+        case GitHubReleaseImport.LookupError.notFound: "No published release was found. Check that the repository is public."
         case GitHubReleaseImport.LookupError.noIPA: "lc.appList.github.noIPA".loc
-        case GitHubReleaseImport.LookupError.rateLimited: "GitHub rate limit reached. Try again later or add a token in Settings → GitHub Token.".loc
-        case GitHubReleaseImport.LookupError.unauthorized: "GitHub rejected the token. Replace or remove it in Settings → GitHub Token.".loc
-        default: "lc.appList.github.unavailable".loc
+        case GitHubReleaseImport.LookupError.rateLimited: "\(provider.name) rate limit reached. Try again later or add a token in Settings → Git Sources."
+        case GitHubReleaseImport.LookupError.unauthorized: "\(provider.name) rejected the token. Replace or remove it in Settings → Git Sources."
+        default: "Couldn’t load the release. Check your connection and try again."
         }
     }
 
@@ -828,7 +828,7 @@ private struct AddSourceSheet: View {
                         .focused($focused)
                         .onSubmit(add)
                 } footer: {
-                    Text(error ?? "Paste a GitHub repository link or an AltStore source URL.")
+                    Text(error ?? "Paste a GitHub, GitLab.com, or AltStore source URL.")
                         .foregroundStyle(error == nil ? Color.secondary : Color.red)
                 }
             }
@@ -988,7 +988,7 @@ private struct AltStoreSourceSectionView: View {
             
             if let release = item.githubRelease {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: item.githubPresentation?.summary ?? "GitHub · \(release.tag_name)")
+                    Text(verbatim: item.githubPresentation?.summary ?? "\(item.github?.provider.name ?? "Git") · \(release.tag_name)")
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                     if item.error == nil, release.assets.contains(where: { githubReceipt?.isUpdate(release, asset: $0) == true }) {

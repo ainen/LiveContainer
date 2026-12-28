@@ -86,6 +86,9 @@ struct LCSettingsView: View {
                     NavigationLink("GitHub Token") {
                         GitHubTokenSettingsView()
                     }
+                    NavigationLink("GitLab Token") {
+                        GitHubTokenSettingsView(provider: .gitlab)
+                    }
                 } header: {
                     Text("Git Sources")
                 }

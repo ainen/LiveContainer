@@ -170,6 +170,55 @@ struct GitHubReleaseImportTests {
         } catch Integrity.VerificationError.mismatch {}
         print("PASS: release digest decoding, missing and malformed values, matching bytes and tamper rejection")
 
+        let gitlab = try Lookup.Repository("https://gitlab.com/Group/Subgroup/Example-iOS/-/releases")
+        precondition(gitlab.provider == .gitlab)
+        precondition(gitlab.sourceURL.absoluteString == "https://gitlab.com/group/subgroup/example-ios")
+        precondition(gitlab.gitLabProjectEndpoint.absoluteString ==
+                     "https://gitlab.com/api/v4/projects/group%2Fsubgroup%2Fexample-ios")
+        if case .repository(let repo) = Lookup.installTarget(for: gitlab.sourceURL.absoluteString) {
+            precondition(repo.provider == .gitlab)
+        } else { fatalError("GitLab link did not use repo lookup") }
+        let glToken = "glpat-TEST-NOT-A-REAL-TOKEN"
+        let gitlabAPI = URLRequest(url: gitlab.gitLabProjectEndpoint)
+        let gitlabAuth = GitHubAPI.authorized(gitlabAPI, token: glToken, provider: .gitlab)
+        precondition(gitlabAuth.value(forHTTPHeaderField: "PRIVATE-TOKEN") == glToken)
+        precondition(gitlabAuth.value(forHTTPHeaderField: "Authorization") == nil)
+        precondition(GitHubAPI.authorized(gitlabAPI, token: fakeToken, provider: .gitlab)
+            .value(forHTTPHeaderField: "PRIVATE-TOKEN") == nil)
+        for address in ["https://gitlab.com/group/subgroup/example-ios/-/releases/v1/downloads/App.ipa",
+                        "https://gitlab.com/api/v4/user", "https://gitlab.example.com/api/v4/projects/1",
+                        "https://api.github.com/repos/Owner/Repo", "http://gitlab.com/api/v4/projects/1"] {
+            let request = URLRequest(url: URL(string: address)!)
+            precondition(!GitHubAPI.isAPI(request.url, provider: .gitlab))
+            precondition(GitHubAPI.authorized(request, token: glToken, provider: .gitlab)
+                .value(forHTTPHeaderField: "PRIVATE-TOKEN") == nil)
+        }
+        let project = Lookup.GitLabProject(id: 42, name: "Example", path_with_namespace: gitlab.slug,
+                                           visibility: "public", description: nil, avatar_url: nil, namespace: nil)
+        let glRelease = Data(#"{"tag_name":"v2","released_at":"2025-01-02T11:22:33.040Z","assets":{"links":[{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/release/v2/App.ipa"},{"url":"https://gitlab.com/Group/Subgroup/Example-iOS/-/uploads/hash/Second.ipa"},{"url":"https://gitlab.com/Other/Project/-/uploads/hash/Third.ipa"},{"url":"https://example.com/Different.ipa"},{"url":"https://gitlab.com/api/v4/projects/42/packages/generic/release/v2/Readme.txt"}]}}"#.utf8)
+        let parsedGitLab = try Lookup.decodeGitLab(glRelease, project: project)
+        precondition(parsedGitLab.tag_name == "v2")
+        precondition(parsedGitLab.assets.map(\.name) == ["App.ipa", "Second.ipa"])
+        precondition(parsedGitLab.assets.allSatisfy { $0.integrity.requirement == .missing })
+        let privateProject = Lookup.GitLabProject(id: 42, name: "Example", path_with_namespace: gitlab.slug,
+                                                  visibility: "private", description: nil, avatar_url: nil, namespace: nil)
+        do {
+            _ = try Lookup.decodeGitLab(glRelease, project: privateProject)
+            fatalError("Accepted a private GitLab project")
+        } catch Lookup.LookupError.notFound {}
+        print("PASS: GitLab nested project, separated credential scope, public IPA links, and private rejection")
+
+        if CommandLine.arguments.contains("--gitlab") {
+            let publicRepo = try Lookup.Repository("https://gitlab.com/gitlab-org/cli")
+            let realProject = try await Lookup.loadGitLabProject(publicRepo)
+            precondition(realProject.visibility == "public")
+            do {
+                _ = try await Lookup.load(publicRepo)
+                fatalError("Expected the public CLI release to contain no IPA")
+            } catch Lookup.LookupError.noIPA {}
+            print("PASS: live GitLab public project and latest release lookup; non-IPA assets rejected")
+        }
+
         if CommandLine.arguments.contains("--droiddeck") {
             let latest = try await Lookup.load(droidDeck)
             let presentation = await Lookup.loadPresentation(droidDeck)

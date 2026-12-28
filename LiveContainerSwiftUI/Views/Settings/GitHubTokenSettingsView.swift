@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct GitHubTokenSettingsView: View {
+    var provider: GitHubReleaseImport.Provider = .github
     @State private var token = ""
     @State private var isSaved = false
     @State private var error: String?
@@ -31,17 +32,21 @@ struct GitHubTokenSettingsView: View {
                 } header: {
                     Text(isSaved ? "Token saved" : "No token saved")
                 } footer: {
-                    Text("Optional. Raises GitHub’s request limit. Stored on this device and sent only to GitHub’s API.")
+                    Text("Optional. Uses \(provider.name)’s authenticated request limits. Stored on this device and sent only to \(provider.name)’s API.")
                 }
 
                 Section {
-                    Link(destination: GitHubTokenStore.createURL) {
-                        Label("Create a GitHub Token", systemImage: "arrow.up.right")
+                    Link(destination: provider.createTokenURL) {
+                        Label("Create a \(provider.name) Token", systemImage: "arrow.up.right")
                     }
                 } header: {
-                    Text("Get a fine-grained token")
+                    Text(provider == .github ? "Get a fine-grained token" : "Get a personal access token")
                 } footer: {
-                    Text("Set an expiration, choose Public repositories (read-only), and leave extra permissions off. Generate the token, then copy and paste it above.")
+                    if provider == .github {
+                        Text("Set an expiration, choose Public repositories (read-only), and leave extra permissions off. Generate the token, then copy and paste it above.")
+                    } else {
+                        Text("Name the token LiveContainer, set an expiration, and select only read_api. Create the token, then copy and paste it above. This is for GitLab.com.")
+                    }
                 }
 
                 if isSaved {
@@ -59,13 +64,13 @@ struct GitHubTokenSettingsView: View {
                 }
             }
         }
-        .navigationTitle("GitHub Token")
+        .navigationTitle("\(provider.name) Token")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Remove Token?", isPresented: $confirmRemoval) {
             Button("Cancel", role: .cancel) {}
             Button("Remove Token", role: .destructive, action: remove)
         } message: {
-            Text("LiveContainer will use GitHub’s lower, unauthenticated request limit. This won’t revoke the token on GitHub.")
+            Text("LiveContainer will use \(provider.name) without a token. This won’t revoke it on \(provider.name).")
         }
         .onAppear { refreshSavedStatus() }
         .onDisappear { token = "" }
@@ -98,19 +103,19 @@ struct GitHubTokenSettingsView: View {
     }
 
     private func refreshSavedStatus() {
-        isSaved = GitHubTokenStore.read() != nil
+        isSaved = GitHubTokenStore.read(provider: provider) != nil
     }
 
     private func save() {
         guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
-            try GitHubTokenStore.save(token)
+            try GitHubTokenStore.save(token, provider: provider)
             tokenFocused = false
             token = ""
             isSaved = true
             self.error = nil
         } catch GitHubTokenStore.StorageError.invalid {
-            self.error = "Paste a fine-grained GitHub token that starts with github_pat_."
+            self.error = "Paste a \(provider.name) token that starts with \(provider.tokenPrefix)."
         } catch {
             self.error = "Couldn’t save to the Keychain. Your previous token, if any, was kept."
         }
@@ -118,7 +123,7 @@ struct GitHubTokenSettingsView: View {
 
     private func remove() {
         do {
-            try GitHubTokenStore.remove()
+            try GitHubTokenStore.remove(provider: provider)
             tokenFocused = false
             token = ""
             isSaved = false

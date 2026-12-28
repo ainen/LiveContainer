@@ -40,7 +40,7 @@ struct InstallFromURLSheet: View {
                 githubOptions(github)
             } else {
                 Section {
-                    TextField("IPA or GitHub URL", text: $address)
+                    TextField("IPA or Git repository URL", text: $address)
                         .textContentType(.URL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
@@ -51,11 +51,11 @@ struct InstallFromURLSheet: View {
                         .onChange(of: address) { _ in errorMessage = nil }
                         .onSubmit(primaryAction)
                 } footer: {
-                    Text("Paste a direct IPA link or a public GitHub repository URL.")
+                    Text("Paste a direct IPA link or a public GitHub or GitLab.com repo URL.")
                 }
             }
             if lookup != nil {
-                Section { ProgressView("Looking up GitHub releases…") }
+                Section { ProgressView("Looking up releases…") }
             }
             if let errorMessage {
                 Section {
@@ -170,13 +170,14 @@ struct InstallFromURLSheet: View {
                 } catch {
                     guard !Task.isCancelled else { return }
                     switch error {
-                    case GitHubReleaseImport.LookupError.notFound: errorMessage = "lc.appList.github.notFound".loc
+                    case GitHubReleaseImport.LookupError.notFound:
+                        errorMessage = "No published release was found. Check that the repository is public."
                     case GitHubReleaseImport.LookupError.rateLimited:
-                        errorMessage = "GitHub rate limit reached. Try again later or add a token in Settings → GitHub Token.".loc
+                        errorMessage = "\(repository.provider.name) rate limit reached. Try again later or add a token in Settings → Git Sources."
                     case GitHubReleaseImport.LookupError.unauthorized:
-                        errorMessage = "GitHub rejected the token. Replace or remove it in Settings → GitHub Token.".loc
+                        errorMessage = "\(repository.provider.name) rejected the token. Replace or remove it in Settings → Git Sources."
                     case GitHubReleaseImport.LookupError.noIPA: errorMessage = "lc.appList.github.noIPA".loc
-                    default: errorMessage = "lc.appList.github.unavailable".loc
+                    default: errorMessage = "Couldn’t load the release. Check your connection and try again."
                     }
                 }
             }
