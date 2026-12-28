@@ -981,8 +981,9 @@ private struct AltStoreSourceSectionView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                     if item.error == nil, release.assets.contains(where: { gitReceipt?.isUpdate(release, asset: $0) == true }) {
-                        Label("Update Available", systemImage: "arrow.down.circle.fill")
-                            .font(.footnote.weight(.semibold))
+                        Text("Update available", comment: "Status shown under a source with a newer release")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .font(.footnote)

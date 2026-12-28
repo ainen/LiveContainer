@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.35",
+          "date": "2026-12-28T19:50:43Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-10278a4.ipa",
+          "size": 3228669,
+          "sha256": "e20e5c6f8508063c9e7c678e2f031da2160ba859d97cdc384955bdf8c74761d6",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Matches the Sources update indicator to the app’s existing typography while keeping the Update button on the app card."
+        },
+        {
           "version": "3.8.34",
           "date": "2026-12-28T05:53:01Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-1d2057f.ipa",
