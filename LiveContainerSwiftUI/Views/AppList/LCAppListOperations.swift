@@ -21,8 +21,8 @@ extension LCAppListViewController {
         switch request {
         case .open(let url):
             handleURL(url: url)
-        case .install(let url, let github):
-            Task { await installFromUrl(urlStr: url.absoluteString, github: github) }
+        case .install(let url, let github, let integrity):
+            Task { await installFromUrl(urlStr: url.absoluteString, github: github, integrity: integrity) }
         }
     }
 
@@ -281,7 +281,8 @@ extension LCAppListViewController {
                     } else {
                         selection = nil
                     }
-                    await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection)
+                    await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection,
+                                              integrity: asset.integrity)
                 }
             }
         }
@@ -348,7 +349,8 @@ extension LCAppListViewController {
         }
     }
 
-    func installFromUrl(urlStr: String, github: GitHubReleaseImport.Selection? = nil) async {
+    func installFromUrl(urlStr: String, github: GitHubReleaseImport.Selection? = nil,
+                        integrity: GitHubReleaseImport.Integrity? = nil) async {
         // ignore any install request if we are installing another app
         if installing {
             return
@@ -434,19 +436,39 @@ extension LCAppListViewController {
             return
         }
 
+        var expectedSHA256: String?
+        if let integrity {
+            switch integrity.requirement {
+            case .sha256(let hash):
+                expectedSHA256 = hash
+            case .invalid:
+                showError("GitHub returned an invalid checksum. The IPA was not installed.".loc)
+                return
+            case .missing:
+                let alert = UIAlertController(title: "No Checksum Available".loc,
+                                              message: "GitHub didn’t provide a checksum for this IPA. Install it only if you trust the publisher.".loc,
+                                              preferredStyle: .alert)
+                guard await choose(alert, choices: [("Install Without Checksum".loc, .default, true)]) == true else { return }
+            }
+        }
+
         do {
             let fileManager = FileManager.default
-            let destinationURL = fileManager.temporaryDirectory.appendingPathComponent(installUrl.lastPathComponent)
-            if fileManager.fileExists(atPath: destinationURL.path) {
-                try fileManager.removeItem(at: destinationURL)
-            }
+            let staging = fileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try fileManager.createDirectory(at: staging, withIntermediateDirectories: false)
+            defer { try? fileManager.removeItem(at: staging) }
+            let destinationURL = staging.appendingPathComponent("package.ipa")
 
             try await downloadHelper.download(url: installUrl, to: destinationURL)
-            if downloadHelper.cancelled {
-                return
+            guard !downloadHelper.cancelled else { return }
+            if let expectedSHA256 {
+                try await Task.detached(priority: .utility) {
+                    try GitHubReleaseImport.Integrity.verify(file: destinationURL, expectedSHA256: expectedSHA256)
+                }.value
             }
             try await installIpaFile(destinationURL, github: github)
-            try fileManager.removeItem(at: destinationURL)
+        } catch GitHubReleaseImport.Integrity.VerificationError.mismatch {
+            showError("This IPA didn’t match the checksum from GitHub. Nothing was installed.".loc)
         } catch {
             showError(error.localizedDescription)
         }

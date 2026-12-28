@@ -104,7 +104,13 @@ struct LCTabView: View {
                 let github = (info["githubSelection"] as? Data).flatMap {
                     try? JSONDecoder().decode(GitHubReleaseImport.Selection.self, from: $0)
                 }
-                openAppsPage(.install(url, github: github))
+                var integrity: GitHubReleaseImport.Integrity?
+                if let data = info["githubIntegrity"] {
+                    guard let encoded = data as? Data,
+                          let decoded = try? JSONDecoder().decode(GitHubReleaseImport.Integrity.self, from: encoded) else { return }
+                    integrity = decoded
+                }
+                openAppsPage(.install(url, github: github, integrity: integrity))
             }
         }
         .onOpenURL { url in

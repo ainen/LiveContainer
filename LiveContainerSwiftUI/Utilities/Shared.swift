@@ -62,7 +62,7 @@ class SharedModel: ObservableObject {
 
     enum AppRequest: Equatable {
         case open(URL)
-        case install(URL, github: GitHubReleaseImport.Selection? = nil)
+        case install(URL, github: GitHubReleaseImport.Selection? = nil, integrity: GitHubReleaseImport.Integrity? = nil)
     }
 
     @Published var appRequest: AppRequest?

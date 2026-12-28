@@ -773,14 +773,15 @@ struct LCSourcesView: View {
         let selection = GitHubReleaseImport.Selection(repository: item.url.absoluteString,
                                                        asset: asset.name, tag: release.tag_name,
                                                        publishedAt: release.published_at)
-        guard let encoded = try? JSONEncoder().encode(selection) else { return }
+        guard let encoded = try? JSONEncoder().encode(selection),
+              let integrity = try? JSONEncoder().encode(asset.integrity) else { return }
         let selectedApps = withAnimation {
             handler.tabs?.selectTab("apps") == true
         }
         guard selectedApps else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             NotificationCenter.default.post(name: NSNotification.InstallAppNotification,
-                                            object: ["url": asset.browser_download_url, "githubSelection": encoded])
+                                            object: ["url": asset.browser_download_url, "githubSelection": encoded, "githubIntegrity": integrity])
         }
     }
 

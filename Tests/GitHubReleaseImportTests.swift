@@ -143,6 +143,33 @@ struct GitHubReleaseImportTests {
         precondition(updated?.isUpdate(nextRelease, asset: nextAsset) == false)
         print("PASS: persistent receipts, newer-release detection, variant matching, and downgrade rejection")
 
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        typealias Integrity = Lookup.Integrity
+        let missing = Integrity(publishedDigest: nil)
+        precondition(missing.requirement == .missing)
+        let upper = Integrity(publishedDigest: "SHA256:" + abc.uppercased())
+        precondition(upper.requirement == .sha256(abc))
+        for raw in ["sha256:", "sha256:" + String(repeating: "z", count: 64), "sha1:" + abc, ""] {
+            precondition(Integrity(publishedDigest: raw).requirement == .invalid)
+        }
+        let savedMissing = try JSONDecoder().decode(Integrity.self, from: JSONEncoder().encode(missing))
+        precondition(savedMissing.requirement == .missing)
+        var withDigest = asset("Base.ipa")
+        withDigest["digest"] = "sha256:" + abc
+        let parsed = try Lookup.decode(release([withDigest, asset("Legacy.ipa")]), response: response(), repository: repo)
+        precondition(parsed.assets.map { $0.integrity.requirement } == [.sha256(abc), .missing])
+
+        let fixture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: fixture) }
+        try Data("abc".utf8).write(to: fixture)
+        try Integrity.verify(file: fixture, expectedSHA256: abc)
+        try Data("abd".utf8).write(to: fixture)
+        do {
+            try Integrity.verify(file: fixture, expectedSHA256: abc)
+            fatalError("Accepted a modified download")
+        } catch Integrity.VerificationError.mismatch {}
+        print("PASS: release digest decoding, missing and malformed values, matching bytes and tamper rejection")
+
         if CommandLine.arguments.contains("--droiddeck") {
             let latest = try await Lookup.load(droidDeck)
             let presentation = await Lookup.loadPresentation(droidDeck)
@@ -188,6 +215,12 @@ struct GitHubReleaseImportTests {
             defer { try? handle.close() }
             let header = try handle.read(upToCount: 4)
             precondition(header == Data([0x50, 0x4b, 0x03, 0x04]))
+            if case .sha256(let expected) = selected.integrity.requirement {
+                try Lookup.Integrity.verify(file: file, expectedSHA256: expected)
+                print("PASS: GitHub SHA-256 verified for the downloaded official IPA")
+            } else {
+                print("Live test asset did not publish a usable SHA-256")
+            }
             print("PASS: selected \(selected.name) downloads as an IPA archive")
         }
     }
