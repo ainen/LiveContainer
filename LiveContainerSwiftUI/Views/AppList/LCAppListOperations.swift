@@ -259,60 +259,33 @@ extension LCAppListViewController {
         }
     }
 
-    func startInstallFromUrl() async {
-        guard !installing,
-              let input = await askForURL(title: "lc.appList.installUrlInputTip".loc,
-                                          placeholder: "https://"),
-              !installing else { return }
-        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty else { return }
+    func startInstallFromUrl() {
+        let presenter = promptPresenter
+        guard !installing, sharedModel.multiLCStatus != 2,
+              presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else { return }
 
-        switch GitHubReleaseImport.installTarget(for: address) {
-        case .repository(let repository):
-            await installFromGitHub(repository)
-        case .manifest:
-            await installFromPlist(urlStr: address)
-        case .direct:
-            await installFromUrl(urlStr: address)
-        }
-    }
-
-    private func installFromGitHub(_ repository: GitHubReleaseImport.Repository) async {
-        do {
-            let release = try await lookupGitHubRelease(repository)
-            let presenter = promptPresenter
-            guard presenter.viewIfLoaded?.window != nil, presenter.presentedViewController == nil else { return }
-            let picker = GitHubIPAPickerController(repository: repository.displayName(publishedName: repository.name),
-                                                   release: release, isSavedSource: GitHubReleaseImport.isSaved(repository)) { [weak self] asset, saveSource in
-                guard let self, !self.installing, self.sharedModel.multiLCStatus != 2 else { return }
-                let selection: GitHubReleaseImport.Selection?
-                if saveSource {
-                    GitHubReleaseImport.saveSource(repository)
-                    selection = .init(repository: repository.sourceURL.absoluteString, asset: asset.name,
-                                      tag: release.tag_name, publishedAt: release.published_at)
-                } else {
-                    selection = nil
+        let sheet = InstallFromURLSheetController { [weak self] choice in
+            guard let self, !self.installing, self.sharedModel.multiLCStatus != 2 else { return }
+            Task {
+                switch choice {
+                case .direct(let input):
+                    await self.installFromUrl(urlStr: input)
+                case .manifest(let input):
+                    await self.installFromPlist(urlStr: input)
+                case .github(let repository, let release, let asset, let addSource):
+                    let selection: GitHubReleaseImport.Selection?
+                    if addSource {
+                        GitHubReleaseImport.saveSource(repository)
+                        selection = .init(repository: repository.sourceURL.absoluteString, asset: asset.name,
+                                          tag: release.tag_name, publishedAt: release.published_at)
+                    } else {
+                        selection = nil
+                    }
+                    await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection)
                 }
-                Task { await self.installFromUrl(urlStr: asset.browser_download_url.absoluteString, github: selection) }
             }
-            presenter.present(picker, animated: true)
-        } catch GitHubReleaseImport.LookupError.notFound {
-            showError("lc.appList.github.notFound".loc)
-        } catch GitHubReleaseImport.LookupError.rateLimited {
-            showError("GitHub rate limit reached. Try again later or add a token in Settings → GitHub Token.".loc)
-        } catch GitHubReleaseImport.LookupError.unauthorized {
-            showError("GitHub rejected the token. Replace or remove it in Settings → GitHub Token.".loc)
-        } catch GitHubReleaseImport.LookupError.noIPA {
-            showError("lc.appList.github.noIPA".loc)
-        } catch {
-            showError("lc.appList.github.unavailable".loc)
         }
-    }
-
-    private func lookupGitHubRelease(_ repository: GitHubReleaseImport.Repository) async throws -> GitHubReleaseImport.Release {
-        installing = true
-        defer { installing = false }
-        return try await GitHubReleaseImport.load(repository)
+        presenter.present(sheet, animated: true)
     }
 
     func installFromPlist(urlStr: String) async {
