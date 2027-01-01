@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.40",
+          "date": "2027-01-01T03:27:42Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Audit-Fix-3.8.40.ipa",
+          "size": 3348820,
+          "sha256": "1719914450b03769f8be15a1a4277a8ca0f1bf41e83bab3ef90d49eca130bef1",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Fixes direct Git release URL verification, GitLab package links and companion checksums, GitHub repository moves and metadata fallback, independent app tracking, and rate-limit-aware source refresh."
+        },
+        {
           "version": "3.8.39",
           "date": "2027-01-01T00:50:54Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitLab-Metadata-3.8.39.ipa",
