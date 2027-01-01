@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.39",
+          "date": "2027-01-01T00:50:54Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-GitLab-Metadata-3.8.39.ipa",
+          "size": 3280088,
+          "sha256": "adacfe9a6f000d4045f2e108000368585ef914bd3c377d8ff7aa59fe057e25c8",
+          "minOSVersion": "15.0",
+          "localizedDescription": "GitLab sources now use an optional README description and actual repository app icon when project metadata is missing. Existing release and integrity checks are unchanged."
+        },
+        {
           "version": "3.8.38",
           "date": "2026-12-28T20:37:49Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Sources-e1addab.ipa",
