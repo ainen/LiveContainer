@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.41",
+          "date": "2027-01-01T03:52:01Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Audit-Fix-3.8.41.ipa",
+          "size": 3357823,
+          "sha256": "761f96996ded4c86733db9aa2793da9eee86e5c7ea325c2bba5fdbf5aa570011",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Recognizes exact public GitLab release attachments using both project path and numeric project ID. Retains 3.8.40 source, integrity, receipt and metadata fixes."
+        },
+        {
           "version": "3.8.40",
           "date": "2027-01-01T03:27:42Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Audit-Fix-3.8.40.ipa",
