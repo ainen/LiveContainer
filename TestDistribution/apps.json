@@ -64,6 +64,15 @@
       },
       "versions": [
         {
+          "version": "3.8.42",
+          "date": "2027-01-01T04:10:46Z",
+          "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Audit-Fix-3.8.42.ipa",
+          "size": 3373168,
+          "sha256": "7a52be5a1bdc499f6a07d8986ffaa765f6730358d807a13f7209bca19aa5ac54",
+          "minOSVersion": "15.0",
+          "localizedDescription": "Removes manual Link Installed App controls, improves Git source and IPA artwork lookup, reuses verified installed app artwork, and displays readable native initials when no verified artwork exists."
+        },
+        {
           "version": "3.8.41",
           "date": "2027-01-01T03:52:01Z",
           "downloadURL": "https://raw.githubusercontent.com/ainen/LiveContainer/refs/heads/test/baristore-github-import/TestDistribution/LiveContainer-Git-Audit-Fix-3.8.41.ipa",
